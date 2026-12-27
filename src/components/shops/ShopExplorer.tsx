@@ -1,0 +1,445 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import {
+  ChevronRight,
+  List,
+  Map as MapIcon,
+  MapPin,
+  RotateCcw,
+  Search,
+  Store,
+  X,
+} from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { NaverShopMap } from "@/components/map/NaverShopMap";
+import {
+  HangerEmptyState,
+  PageHeader,
+  StitchedDarkCard,
+} from "@/components/ui/VintlyPrimitives";
+import { apiClient } from "@/lib/auth/authStore";
+import {
+  extractRegionOptions,
+  fetchVintageList,
+  filterShopsByQuery,
+  formatFullAddress,
+  searchVintagesByLocation,
+} from "@/lib/vintage/vintageService";
+import type { VintageShopSummary } from "@/lib/vintage/types";
+
+function ShopThumbnail({
+  shop,
+  sizeClass = "h-14 w-14",
+}: {
+  shop: VintageShopSummary;
+  sizeClass?: string;
+}) {
+  if (shop.thumbnailPath) {
+    return (
+      // eslint-disable-next-line @next/next/no-img-element
+      <img
+        src={shop.thumbnailPath}
+        alt={shop.name}
+        loading="lazy"
+        className={`${sizeClass} shrink-0 rounded-xl object-cover`}
+      />
+    );
+  }
+  return (
+    <div
+      className={`${sizeClass} flex shrink-0 items-center justify-center rounded-xl bg-[var(--vintly-accent-tint)] text-[var(--vintly-accent)]`}
+    >
+      <Store className="h-5 w-5" />
+    </div>
+  );
+}
+
+export function ShopExplorer() {
+  const router = useRouter();
+
+  const [allShops, setAllShops] = useState<VintageShopSummary[]>([]);
+  const [regionShops, setRegionShops] = useState<VintageShopSummary[]>([]);
+  const [selectedState, setSelectedState] = useState("");
+  const [selectedDistrict, setSelectedDistrict] = useState("");
+  const [query, setQuery] = useState("");
+  const [selectedShopId, setSelectedShopId] = useState<number | null>(null);
+  const [mobileMode, setMobileMode] = useState<"map" | "list">("map");
+
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const loadShops = useCallback(
+    async (stateFilter: string, districtFilter: string, reloadAll = false) => {
+      setLoading(true);
+      setError(null);
+      try {
+        const res =
+          stateFilter || districtFilter
+            ? await searchVintagesByLocation(apiClient, {
+                state: stateFilter || undefined,
+                district: districtFilter || undefined,
+              })
+            : await fetchVintageList(apiClient);
+
+        if (!res.ok) {
+          setError(res.message);
+          return;
+        }
+
+        setRegionShops(res.data);
+        if ((!stateFilter && !districtFilter) || reloadAll) {
+          setAllShops(res.data);
+        }
+        setSelectedShopId((prev) => {
+          if (prev && res.data.some((s) => s.vintageId === prev)) {
+            return prev;
+          }
+          return res.data[0]?.vintageId ?? null;
+        });
+      } finally {
+        setLoading(false);
+      }
+    },
+    [],
+  );
+
+  useEffect(() => {
+    void loadShops("", "", true);
+  }, [loadShops]);
+
+  const regionOptions = useMemo(
+    () => extractRegionOptions(allShops),
+    [allShops],
+  );
+
+  const availableDistricts = useMemo(
+    () => (selectedState ? regionOptions.districtsByState[selectedState] ?? [] : []),
+    [regionOptions, selectedState],
+  );
+
+  const visibleShops = useMemo(
+    () => filterShopsByQuery(regionShops, query),
+    [query, regionShops],
+  );
+
+  const selectedShop = useMemo(() => {
+    if (visibleShops.length === 0) return null;
+    return (
+      visibleShops.find((s) => s.vintageId === selectedShopId) ??
+      visibleShops[0]
+    );
+  }, [selectedShopId, visibleShops]);
+
+  const hasActiveFilter = Boolean(selectedState || selectedDistrict || query.trim());
+
+  function handleStateChange(nextState: string) {
+    setSelectedState(nextState);
+    setSelectedDistrict("");
+    void loadShops(nextState, "");
+  }
+
+  function handleDistrictChange(nextDistrict: string) {
+    setSelectedDistrict(nextDistrict);
+    void loadShops(selectedState, nextDistrict);
+  }
+
+  function handleResetFilters() {
+    setSelectedState("");
+    setSelectedDistrict("");
+    setQuery("");
+    void loadShops("", "");
+  }
+
+  function handleRefresh() {
+    void loadShops(selectedState, selectedDistrict, !selectedState && !selectedDistrict);
+  }
+
+  const filterBar = (
+    <div className="space-y-2.5">
+      <div className="relative">
+        <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[var(--vintly-ink-muted)]" />
+        <input
+          type="text"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="매장명 또는 주소 검색"
+          aria-label="빈티지 샵 검색"
+          className="h-10 w-full rounded-full border border-[var(--vintly-border)] bg-white pr-9 pl-10 text-sm text-[var(--vintly-ink)] placeholder:text-[var(--vintly-ink-muted)] transition outline-none focus:border-[var(--vintly-accent)]"
+        />
+        {query ? (
+          <button
+            type="button"
+            onClick={() => setQuery("")}
+            aria-label="검색어 지우기"
+            className="absolute top-1/2 right-3 -translate-y-1/2 rounded-full p-0.5 text-[var(--vintly-ink-muted)] hover:text-[var(--vintly-ink)]"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        ) : null}
+      </div>
+
+      <div className="flex items-center gap-2">
+        <select
+          value={selectedState}
+          onChange={(e) => handleStateChange(e.target.value)}
+          aria-label="시/도 선택"
+          className="h-9 flex-1 rounded-full border border-[var(--vintly-border)] bg-[var(--vintly-surface)] px-3 text-xs font-semibold text-[var(--vintly-ink)] outline-none focus:border-[var(--vintly-accent)] focus:bg-white"
+        >
+          <option value="">시/도 전체</option>
+          {regionOptions.states.map((st) => (
+            <option key={st} value={st}>
+              {st}
+            </option>
+          ))}
+        </select>
+
+        <select
+          value={selectedDistrict}
+          onChange={(e) => handleDistrictChange(e.target.value)}
+          disabled={!selectedState}
+          aria-label="구/시 선택"
+          className="h-9 flex-1 rounded-full border border-[var(--vintly-border)] bg-[var(--vintly-surface)] px-3 text-xs font-semibold text-[var(--vintly-ink)] outline-none focus:border-[var(--vintly-accent)] focus:bg-white disabled:opacity-45"
+        >
+          <option value="">구/시 전체</option>
+          {availableDistricts.map((dist) => (
+            <option key={dist} value={dist}>
+              {dist}
+            </option>
+          ))}
+        </select>
+
+        {hasActiveFilter ? (
+          <button
+            type="button"
+            onClick={handleResetFilters}
+            aria-label="필터 초기화"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[var(--vintly-border)] bg-white text-[var(--vintly-ink-secondary)] transition hover:bg-[var(--vintly-surface)]"
+          >
+            <RotateCcw className="h-3.5 w-3.5" />
+          </button>
+        ) : null}
+      </div>
+    </div>
+  );
+
+  const shopListContent = loading && visibleShops.length === 0 ? (
+    <div className="space-y-3 py-2">
+      {[0, 1, 2, 3].map((idx) => (
+        <div
+          key={idx}
+          className="h-[88px] animate-pulse rounded-[20px] bg-[var(--vintly-surface)]"
+        />
+      ))}
+    </div>
+  ) : error ? (
+    <div className="rounded-[20px] bg-[var(--vintly-surface)] p-6 text-center">
+      <p className="text-sm font-bold text-[var(--vintly-ink)]">{error}</p>
+      <button
+        type="button"
+        onClick={handleRefresh}
+        className="mt-3 rounded-full bg-[var(--vintly-dark-tag)] px-4 py-2 text-xs font-bold text-white"
+      >
+        다시 시도
+      </button>
+    </div>
+  ) : visibleShops.length === 0 ? (
+    <HangerEmptyState message="조건에 맞는 빈티지 샵이 없습니다." />
+  ) : (
+    <ul className="space-y-2.5 pb-4">
+      {visibleShops.map((shop) => {
+        const isSelected = selectedShop?.vintageId === shop.vintageId;
+        const address = formatFullAddress(shop);
+
+        if (isSelected) {
+          return (
+            <li key={shop.vintageId}>
+              <StitchedDarkCard
+                onClick={() => router.push(`/shops/${shop.vintageId}`)}
+              >
+                <div className="flex items-center gap-3.5 px-1 py-0.5">
+                  <ShopThumbnail shop={shop} sizeClass="h-14 w-14" />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-[15px] font-extrabold text-white">
+                      {shop.name}
+                    </p>
+                    <p className="mt-1 flex items-center gap-1 truncate text-xs text-[var(--vintly-dark-muted)]">
+                      <MapPin className="h-3.5 w-3.5 shrink-0" />
+                      <span className="truncate">{address}</span>
+                    </p>
+                  </div>
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/12 text-white">
+                    <ChevronRight className="h-4 w-4" />
+                  </span>
+                </div>
+              </StitchedDarkCard>
+            </li>
+          );
+        }
+
+        return (
+          <li key={shop.vintageId}>
+            <div className="flex items-center gap-3.5 rounded-[20px] bg-[var(--vintly-surface)] p-3.5 transition hover:bg-[var(--vintly-surface-muted)]">
+              <button
+                type="button"
+                onClick={() => setSelectedShopId(shop.vintageId)}
+                className="flex min-w-0 flex-1 items-center gap-3.5 text-left"
+              >
+                <ShopThumbnail shop={shop} sizeClass="h-14 w-14" />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-[15px] font-extrabold text-[var(--vintly-ink)]">
+                    {shop.name}
+                  </p>
+                  <p className="mt-1 flex items-center gap-1 truncate text-xs text-[var(--vintly-ink-secondary)]">
+                    <MapPin className="h-3.5 w-3.5 shrink-0 text-[var(--vintly-accent)]" />
+                    <span className="truncate">{address}</span>
+                  </p>
+                </div>
+              </button>
+              <Link
+                href={`/shops/${shop.vintageId}`}
+                aria-label={`${shop.name} 상세 보기`}
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white text-[var(--vintly-ink-secondary)] transition hover:text-[var(--vintly-accent)]"
+              >
+                <ChevronRight className="h-4 w-4" />
+              </Link>
+            </div>
+          </li>
+        );
+      })}
+    </ul>
+  );
+
+  return (
+    <>
+      {/* 데스크톱(≥ 1024px): 좌측 필터+리스트 패널 / 우측 풀 네이버 지도 */}
+      <div className="hidden h-[calc(100vh-64px)] lg:flex">
+        <aside className="flex w-[390px] shrink-0 flex-col border-r border-[var(--vintly-border)] bg-[var(--vintly-bg)] xl:w-[420px]">
+          <div className="border-b border-[var(--vintly-border)] px-5 pt-5 pb-4">
+            <div className="mb-3.5 flex items-end justify-between">
+              <div>
+                <p className="text-[11px] font-extrabold tracking-[0.2em] text-[var(--vintly-wordmark)]">
+                  VINTLY MAP
+                </p>
+                <h1 className="mt-0.5 text-2xl font-black tracking-[-0.03em] text-[var(--vintly-ink)]">
+                  빈티지 샵
+                </h1>
+              </div>
+              <span className="pb-0.5 text-sm font-semibold text-[var(--vintly-ink-muted)]">
+                <strong className="text-[22px] font-extrabold tabular-nums text-[var(--vintly-accent)]">
+                  {visibleShops.length}
+                </strong>{" "}
+                곳
+              </span>
+            </div>
+            {filterBar}
+          </div>
+
+          <div className="flex-1 overflow-y-auto px-5 pt-4">{shopListContent}</div>
+        </aside>
+
+        <section className="relative flex-1">
+          <NaverShopMap
+            shops={visibleShops}
+            selectedShopId={selectedShop?.vintageId ?? null}
+            onSelectShop={(shop) => setSelectedShopId(shop.vintageId)}
+            onRefresh={handleRefresh}
+            refreshing={loading}
+          />
+        </section>
+      </div>
+
+      {/* 모바일(< 1024px): 앱 시안4 1:1 레이아웃 (헤더 + 풀 지도 + 하단 다크 스티치 프리뷰) */}
+      <div className="flex h-[calc(100dvh-70px)] flex-col lg:hidden">
+        <PageHeader
+          title="빈티지 샵"
+          className="pb-3 pt-4"
+          trailing={
+            <div className="flex items-center gap-2.5">
+              <span className="text-sm font-semibold text-[var(--vintly-ink-muted)]">
+                <strong className="text-[20px] font-extrabold tabular-nums text-[var(--vintly-accent)]">
+                  {visibleShops.length}
+                </strong>{" "}
+                곳
+              </span>
+              <button
+                type="button"
+                onClick={() =>
+                  setMobileMode((prev) => (prev === "map" ? "list" : "map"))
+                }
+                className="flex items-center gap-1.5 rounded-full bg-[var(--vintly-surface)] px-3 py-1.5 text-xs font-bold text-[var(--vintly-ink)]"
+              >
+                {mobileMode === "map" ? (
+                  <>
+                    <List className="h-3.5 w-3.5 text-[var(--vintly-accent)]" />
+                    <span>목록</span>
+                  </>
+                ) : (
+                  <>
+                    <MapIcon className="h-3.5 w-3.5 text-[var(--vintly-accent)]" />
+                    <span>지도</span>
+                  </>
+                )}
+              </button>
+            </div>
+          }
+        />
+
+        <div className="border-b border-[var(--vintly-border)] bg-white px-5 pb-3">
+          {filterBar}
+        </div>
+
+        {mobileMode === "map" ? (
+          <div className="relative flex-1">
+            <NaverShopMap
+              shops={visibleShops}
+              selectedShopId={selectedShop?.vintageId ?? null}
+              onSelectShop={(shop) => setSelectedShopId(shop.vintageId)}
+              onRefresh={handleRefresh}
+              refreshing={loading}
+            />
+
+            {selectedShop ? (
+              <div className="pointer-events-none absolute inset-x-4 bottom-4 z-20">
+                <div className="pointer-events-auto">
+                  <StitchedDarkCard
+                    onClick={() =>
+                      router.push(`/shops/${selectedShop.vintageId}`)
+                    }
+                  >
+                    <div className="flex items-center gap-3.5 px-1 py-0.5">
+                      <ShopThumbnail shop={selectedShop} sizeClass="h-14 w-14" />
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-[16px] font-extrabold text-white">
+                          {selectedShop.name}
+                        </p>
+                        <p className="mt-1 flex items-center gap-1 truncate text-xs text-[var(--vintly-dark-muted)]">
+                          <MapPin className="h-3.5 w-3.5 shrink-0" />
+                          <span className="truncate">
+                            {formatFullAddress(selectedShop)}
+                          </span>
+                        </p>
+                      </div>
+                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/12 text-white">
+                        <ChevronRight className="h-4 w-4" />
+                      </span>
+                    </div>
+                  </StitchedDarkCard>
+                </div>
+              </div>
+            ) : !loading && !error ? (
+              <div className="pointer-events-none absolute inset-x-4 bottom-4 z-20">
+                <div className="rounded-2xl bg-white/95 px-4 py-3 text-center text-xs font-semibold text-[var(--vintly-ink-secondary)] shadow">
+                  조건에 맞는 빈티지 샵이 없습니다.
+                </div>
+              </div>
+            ) : null}
+          </div>
+        ) : (
+          <div className="flex-1 overflow-y-auto px-5 pt-4">{shopListContent}</div>
+        )}
+      </div>
+    </>
+  );
+}

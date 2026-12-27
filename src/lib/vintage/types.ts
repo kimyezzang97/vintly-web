@@ -1,0 +1,49 @@
+export interface VintageShopSummary {
+  vintageId: number;
+  name: string;
+  state: string;
+  district: string;
+  detailAddr: string;
+  lat: number;
+  lon: number;
+  thumbnailPath: string | null;
+}
+
+export interface VintageShopImage {
+  vintageImgId: number;
+  imgPath: string;
+}
+
+export interface VintageShopComment {
+  commentId: number;
+  parentCommentId: number | null;
+  memberId: number;
+  nickname: string;
+  content: string;
+  createdAt: string;
+  edited: boolean;
+}
+
+export interface VintageShopDetail {
+  vintageId: number;
+  name: string;
+  state: string;
+  district: string;
+  detailAddr: string;
+  lat: number;
+  lon: number;
+  imgList: VintageShopImage[];
+  likeCount: number;
+  liked: boolean;
+  comments: VintageShopComment[];
+}
+
+export interface VintageLikeStatus {
+  liked: boolean;
+  likeCount: number;
+}
+
+export interface CommentThreadGroup {
+  root: VintageShopComment;
+  replies: VintageShopComment[];
+}

@@ -1,0 +1,28 @@
+import Link from "next/link";
+import { ShopDetailView } from "@/components/shops/ShopDetailView";
+import { HangerEmptyState } from "@/components/ui/VintlyPrimitives";
+
+export default async function ShopDetailPage({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}) {
+  const { id } = await params;
+  const shopId = Number(id);
+
+  if (!Number.isInteger(shopId) || shopId <= 0) {
+    return (
+      <div className="mx-auto flex min-h-[60vh] max-w-xl flex-col items-center justify-center px-5 text-center">
+        <HangerEmptyState message="올바르지 않은 빈티지 샵 주소입니다." />
+        <Link
+          href="/"
+          className="mt-2 rounded-full bg-[var(--vintly-dark-tag)] px-5 py-2.5 text-xs font-bold text-white"
+        >
+          빈티지 샵 지도로 돌아가기
+        </Link>
+      </div>
+    );
+  }
+
+  return <ShopDetailView shopId={shopId} />;
+}
