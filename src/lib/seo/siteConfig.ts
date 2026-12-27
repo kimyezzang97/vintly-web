@@ -1,0 +1,204 @@
+import type { Metadata } from "next";
+import type { BoardDetail, BoardPage } from "@/lib/board/types";
+import type { VintageShopDetail, VintageShopSummary } from "@/lib/vintage/types";
+
+const DEFAULT_SITE_URL = "https://vintly.co.kr";
+const SEO_FETCH_TIMEOUT_MS = 3_500;
+
+export function normalizeOrigin(
+  raw: string | undefined,
+  fallback = DEFAULT_SITE_URL,
+): string {
+  const candidate = (raw ?? "").trim().replace(/\/+$/, "");
+  if (!candidate) return fallback;
+  try {
+    const parsed = new URL(candidate);
+    if (parsed.protocol === "http:" || parsed.protocol === "https:") {
+      return `${parsed.protocol}//${parsed.host}`;
+    }
+  } catch {
+    // 잘못된 URL이면 기본값 사용
+  }
+  return fallback;
+}
+
+export function getSiteUrl(): string {
+  return normalizeOrigin(process.env.NEXT_PUBLIC_SITE_URL, DEFAULT_SITE_URL);
+}
+
+export function getInternalBackendOrigin(): string {
+  return normalizeOrigin(
+    process.env.INTERNAL_BACKEND_ORIGIN ||
+      process.env.DEV_BACKEND_ORIGIN ||
+      process.env.NEXT_PUBLIC_SITE_URL,
+    DEFAULT_SITE_URL,
+  );
+}
+
+export function isIndexingAllowed(): boolean {
+  if (process.env.NEXT_PUBLIC_ALLOW_INDEXING === "false") return false;
+  return true;
+}
+
+export function truncateDescription(
+  raw: string | null | undefined,
+  maxLength = 140,
+): string {
+  const collapsed = (raw ?? "").replace(/\s+/g, " ").trim();
+  if (!collapsed) return "";
+  if (collapsed.length <= maxLength) return collapsed;
+  return `${collapsed.slice(0, Math.max(1, maxLength - 1)).trimEnd()}…`;
+}
+
+async function fetchJsonWithTimeout<T>(
+  url: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<T | null> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), SEO_FETCH_TIMEOUT_MS);
+  try {
+    const res = await fetchImpl(url, {
+      headers: { Accept: "application/json" },
+      next: { revalidate: 300 },
+      signal: controller.signal,
+    } as RequestInit);
+    if (!res.ok) return null;
+    const json = (await res.json()) as { success?: boolean; data?: T };
+    if (json?.success === false || !json?.data) return null;
+    return json.data;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function fetchPublicShopForSeo(
+  shopId: number,
+  fetchImpl: typeof fetch = fetch,
+): Promise<VintageShopDetail | null> {
+  const origin = getInternalBackendOrigin();
+  return fetchJsonWithTimeout<VintageShopDetail>(
+    `${origin}/api/v1/vintages/${shopId}`,
+    fetchImpl,
+  );
+}
+
+export async function fetchPublicBoardForSeo(
+  boardId: number,
+  fetchImpl: typeof fetch = fetch,
+): Promise<BoardDetail | null> {
+  const origin = getInternalBackendOrigin();
+  return fetchJsonWithTimeout<BoardDetail>(
+    `${origin}/api/v1/boards/${boardId}`,
+    fetchImpl,
+  );
+}
+
+export async function fetchPublicSitemapData(
+  fetchImpl: typeof fetch = fetch,
+): Promise<{
+  shops: VintageShopSummary[];
+  boards: BoardPage["content"];
+}> {
+  const origin = getInternalBackendOrigin();
+  const [shops, boardPage] = await Promise.all([
+    fetchJsonWithTimeout<VintageShopSummary[]>(
+      `${origin}/api/v1/vintages`,
+      fetchImpl,
+    ),
+    fetchJsonWithTimeout<BoardPage>(
+      `${origin}/api/v1/boards?page=0&size=100`,
+      fetchImpl,
+    ),
+  ]);
+
+  return {
+    shops: Array.isArray(shops) ? shops : [],
+    boards: Array.isArray(boardPage?.content) ? boardPage.content : [],
+  };
+}
+
+export function buildShopMetadata(
+  shopId: number,
+  shop: VintageShopDetail | null,
+): Metadata {
+  if (!shop) {
+    return {
+      title: "빈티지 샵 상세",
+      description: "Vintly에서 빈티지 샵 위치와 방문 후기를 확인해 보세요.",
+      alternates: { canonical: `/shops/${shopId}` },
+    };
+  }
+
+  const region = [shop.state, shop.district].filter(Boolean).join(" ").trim();
+  const address = [shop.state, shop.district, shop.detailAddr]
+    .filter(Boolean)
+    .join(" ")
+    .trim();
+  const title = region ? `${shop.name} (${region})` : shop.name;
+  const description = truncateDescription(
+    address
+      ? `${address}에 위치한 빈티지 샵 ${shop.name}. Vintly에서 매장 사진, 좋아요, 방문 후기를 확인해 보세요.`
+      : `빈티지 샵 ${shop.name}의 사진과 방문 후기를 Vintly에서 확인해 보세요.`,
+  );
+  const firstImage = shop.imgList?.[0]?.imgPath;
+
+  return {
+    title,
+    description,
+    alternates: { canonical: `/shops/${shopId}` },
+    openGraph: {
+      type: "website",
+      title: `${title} | Vintly`,
+      description,
+      url: `/shops/${shopId}`,
+      images: firstImage ? [{ url: firstImage, alt: shop.name }] : undefined,
+    },
+    twitter: {
+      card: firstImage ? "summary_large_image" : "summary",
+      title: `${title} | Vintly`,
+      description,
+      images: firstImage ? [firstImage] : undefined,
+    },
+  };
+}
+
+export function buildBoardMetadata(
+  boardId: number,
+  board: BoardDetail | null,
+): Metadata {
+  if (!board) {
+    return {
+      title: "커뮤니티 게시글",
+      description: "Vintly 커뮤니티에서 빈티지 샵 후기와 스타일 이야기를 나눠보세요.",
+      alternates: { canonical: `/boards/${boardId}` },
+    };
+  }
+
+  const description =
+    truncateDescription(board.content) ||
+    `${board.authorNickname}님의 Vintly 커뮤니티 게시글입니다.`;
+  const firstImage = board.imgList?.[0]?.imgPath;
+
+  return {
+    title: board.title,
+    description,
+    alternates: { canonical: `/boards/${boardId}` },
+    openGraph: {
+      type: "article",
+      title: `${board.title} | Vintly`,
+      description,
+      url: `/boards/${boardId}`,
+      publishedTime: board.createdAt || undefined,
+      modifiedTime: board.updatedAt || undefined,
+      images: firstImage ? [{ url: firstImage, alt: board.title }] : undefined,
+    },
+    twitter: {
+      card: firstImage ? "summary_large_image" : "summary",
+      title: `${board.title} | Vintly`,
+      description,
+      images: firstImage ? [firstImage] : undefined,
+    },
+  };
+}

@@ -1,6 +1,25 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { BoardDetailView } from "@/components/boards/BoardDetailView";
 import { HangerEmptyState } from "@/components/ui/VintlyPrimitives";
+import {
+  buildBoardMetadata,
+  fetchPublicBoardForSeo,
+} from "@/lib/seo/siteConfig";
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}): Promise<Metadata> {
+  const { id } = await params;
+  const boardId = Number(id);
+  if (!Number.isInteger(boardId) || boardId <= 0) {
+    return { title: "커뮤니티", robots: { index: false, follow: false } };
+  }
+  const board = await fetchPublicBoardForSeo(boardId);
+  return buildBoardMetadata(boardId, board);
+}
 
 export default async function BoardDetailPage({
   params,

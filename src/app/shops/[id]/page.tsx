@@ -1,6 +1,25 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { ShopDetailView } from "@/components/shops/ShopDetailView";
 import { HangerEmptyState } from "@/components/ui/VintlyPrimitives";
+import {
+  buildShopMetadata,
+  fetchPublicShopForSeo,
+} from "@/lib/seo/siteConfig";
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}): Promise<Metadata> {
+  const { id } = await params;
+  const shopId = Number(id);
+  if (!Number.isInteger(shopId) || shopId <= 0) {
+    return { title: "빈티지 샵", robots: { index: false, follow: false } };
+  }
+  const shop = await fetchPublicShopForSeo(shopId);
+  return buildShopMetadata(shopId, shop);
+}
 
 export default async function ShopDetailPage({
   params,
