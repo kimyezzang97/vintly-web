@@ -1,0 +1,65 @@
+@import "tailwindcss";
+
+:root {
+  --vintly-bg: #ffffff;
+  --vintly-surface: #f5f5f6;
+  --vintly-surface-muted: #ececee;
+
+  --vintly-dark-tag: #261e1b;
+  --vintly-dark-stitch: rgba(255, 255, 255, 0.32);
+  --vintly-dark-muted: #b8aea8;
+
+  --vintly-accent: #6d462b;
+  --vintly-accent-tint: #f2e9e1;
+  --vintly-camel: #b08968;
+
+  --vintly-wordmark: #a96f3d;
+  --vintly-brand-brown: #4e342e;
+
+  --vintly-ink: #1e1a18;
+  --vintly-ink-secondary: #5a5552;
+  --vintly-ink-muted: #8a8582;
+
+  --vintly-border: #e5e5e7;
+  --vintly-dashed: #dadada;
+  --vintly-illustration-line: #a7ada9;
+
+  --vintly-heart: #d6453a;
+  --vintly-danger: #a93b32;
+}
+
+@theme inline {
+  --color-vintly-bg: var(--vintly-bg);
+  --color-vintly-surface: var(--vintly-surface);
+  --color-vintly-surface-muted: var(--vintly-surface-muted);
+  --color-vintly-dark-tag: var(--vintly-dark-tag);
+  --color-vintly-dark-muted: var(--vintly-dark-muted);
+  --color-vintly-accent: var(--vintly-accent);
+  --color-vintly-accent-tint: var(--vintly-accent-tint);
+  --color-vintly-camel: var(--vintly-camel);
+  --color-vintly-wordmark: var(--vintly-wordmark);
+  --color-vintly-brand-brown: var(--vintly-brand-brown);
+  --color-vintly-ink: var(--vintly-ink);
+  --color-vintly-ink-secondary: var(--vintly-ink-secondary);
+  --color-vintly-ink-muted: var(--vintly-ink-muted);
+  --color-vintly-border: var(--vintly-border);
+  --color-vintly-dashed: var(--vintly-dashed);
+  --color-vintly-heart: var(--vintly-heart);
+  --color-vintly-danger: var(--vintly-danger);
+}
+
+html,
+body {
+  background-color: var(--vintly-bg);
+  color: var(--vintly-ink);
+  font-family:
+    "Pretendard Variable",
+    "Pretendard",
+    -apple-system,
+    BlinkMacSystemFont,
+    "Apple SD Gothic Neo",
+    "Noto Sans KR",
+    "Segoe UI",
+    sans-serif;
+  -webkit-font-smoothing: antialiased;
+}

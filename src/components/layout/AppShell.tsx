@@ -1,0 +1,127 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { FileText, PlaySquare, Store, User } from "lucide-react";
+import type { ReactNode } from "react";
+import { useAuth } from "@/lib/auth/authStore";
+
+const NAV_ITEMS = [
+  { href: "/", label: "빈티지샵", icon: Store, match: (p: string) => p === "/" || p.startsWith("/shops") },
+  { href: "/boards", label: "커뮤니티", icon: FileText, match: (p: string) => p.startsWith("/boards") },
+  { href: "/youtube", label: "YouTube", icon: PlaySquare, match: (p: string) => p.startsWith("/youtube") },
+  { href: "/mypage", label: "마이", icon: User, match: (p: string) => p.startsWith("/mypage") },
+] as const;
+
+export function AppShell({ children }: { children: ReactNode }) {
+  const pathname = usePathname() ?? "/";
+  const { user, ready } = useAuth();
+  const isAuthRoute = pathname.startsWith("/auth");
+
+  if (isAuthRoute) {
+    return <main className="min-h-screen bg-[var(--vintly-bg)]">{children}</main>;
+  }
+
+  return (
+    <div className="flex min-h-screen flex-col bg-[var(--vintly-bg)]">
+      {/* PC 상단 내비게이션 바 */}
+      <header className="sticky top-0 z-30 hidden border-b border-[var(--vintly-border)] bg-[var(--vintly-bg)]/95 backdrop-blur lg:block">
+        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-6">
+          <div className="flex items-center gap-8">
+            <Link
+              href="/"
+              className="text-lg font-black tracking-[0.2em] text-[var(--vintly-wordmark)]"
+            >
+              VINTLY
+            </Link>
+            <nav className="flex items-center gap-1.5" aria-label="주요 메뉴">
+              {NAV_ITEMS.map(({ href, label, icon: Icon, match }) => {
+                const active = match(pathname);
+                return (
+                  <Link
+                    key={href}
+                    href={href}
+                    className={`flex items-center gap-2 rounded-full px-4 py-2 text-sm transition ${
+                      active
+                        ? "bg-[var(--vintly-accent-tint)] font-extrabold text-[var(--vintly-accent)]"
+                        : "font-semibold text-[var(--vintly-ink-secondary)] hover:bg-[var(--vintly-surface)]"
+                    }`}
+                  >
+                    <Icon className="h-4 w-4" />
+                    <span>{label}</span>
+                  </Link>
+                );
+              })}
+            </nav>
+          </div>
+
+          <div className="flex items-center gap-3">
+            {ready && user ? (
+              <Link
+                href="/mypage"
+                className="flex items-center gap-2 rounded-full bg-[var(--vintly-surface)] px-3.5 py-1.5 text-sm font-bold text-[var(--vintly-ink)] transition hover:bg-[var(--vintly-surface-muted)]"
+              >
+                <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[var(--vintly-accent-tint)] text-xs font-extrabold text-[var(--vintly-accent)]">
+                  {(user.nickname || "?").slice(0, 1).toUpperCase()}
+                </span>
+                <span>{user.nickname}</span>
+              </Link>
+            ) : (
+              <Link
+                href="/auth/login"
+                className="rounded-full bg-[var(--vintly-dark-tag)] px-5 py-2 text-sm font-bold text-white transition hover:opacity-90"
+              >
+                로그인
+              </Link>
+            )}
+          </div>
+        </div>
+      </header>
+
+      {/* 본문 영역 (모바일은 하단 탭 바 높이만큼 하단 패딩 확보) */}
+      <main className="flex-1 pb-[72px] lg:pb-0">{children}</main>
+
+      {/* 모바일 하단 4탭 바 (시안4 웜 브라운 1:1) */}
+      <nav
+        aria-label="하단 메뉴"
+        className="fixed inset-x-0 bottom-0 z-30 border-t border-[#F0F0F2] bg-[var(--vintly-bg)] lg:hidden"
+      >
+        <div className="grid h-[70px] grid-cols-4">
+          {NAV_ITEMS.map(({ href, label, icon: Icon, match }) => {
+            const active = match(pathname);
+            return (
+              <Link
+                key={href}
+                href={href}
+                className="flex flex-col items-center justify-center gap-1"
+              >
+                <span
+                  className={`flex h-8 w-14 items-center justify-center rounded-2xl transition-colors ${
+                    active ? "bg-[var(--vintly-accent-tint)]" : "bg-transparent"
+                  }`}
+                >
+                  <Icon
+                    className={`h-[21px] w-[21px] ${
+                      active
+                        ? "text-[var(--vintly-accent)]"
+                        : "text-[var(--vintly-ink-muted)]"
+                    }`}
+                  />
+                </span>
+                <span
+                  className={`text-[11.5px] tracking-[-0.02em] ${
+                    active
+                      ? "font-extrabold text-[var(--vintly-ink)]"
+                      : "font-medium text-[var(--vintly-ink-muted)]"
+                  }`}
+                >
+                  {label}
+                </span>
+              </Link>
+            );
+          })}
+        </div>
+      </nav>
+    </div>
+  );
+}
