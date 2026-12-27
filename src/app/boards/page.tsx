@@ -2,9 +2,9 @@ import type { Metadata } from "next";
 import { BoardListView } from "@/components/boards/BoardListView";
 
 export const metadata: Metadata = {
-  title: "커뮤니티",
+  title: "빈티지 커뮤니티",
   description:
-    "다녀온 빈티지 샵 후기와 스타일 이야기를 나누는 Vintly 커뮤니티 게시판",
+    "빈틀리(Vintly) 빈티지 커뮤니티 게시판. 다녀온 빈티지 샵 방문 후기, 득템 아이템, 스타일 이야기를 자유롭게 나눠보세요.",
   alternates: { canonical: "/boards" },
 };
 

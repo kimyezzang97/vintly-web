@@ -126,7 +126,7 @@ export function buildShopMetadata(
   if (!shop) {
     return {
       title: "빈티지 샵 상세",
-      description: "Vintly에서 빈티지 샵 위치와 방문 후기를 확인해 보세요.",
+      description: "빈틀리(Vintly)에서 빈티지 샵 위치와 방문 후기를 확인해 보세요.",
       alternates: { canonical: `/shops/${shopId}` },
     };
   }
@@ -139,8 +139,8 @@ export function buildShopMetadata(
   const title = region ? `${shop.name} (${region})` : shop.name;
   const description = truncateDescription(
     address
-      ? `${address}에 위치한 빈티지 샵 ${shop.name}. Vintly에서 매장 사진, 좋아요, 방문 후기를 확인해 보세요.`
-      : `빈티지 샵 ${shop.name}의 사진과 방문 후기를 Vintly에서 확인해 보세요.`,
+      ? `${address}에 위치한 빈티지 샵 ${shop.name}. 빈틀리(Vintly) 빈티지 커뮤니티에서 매장 사진, 좋아요, 방문 후기를 확인해 보세요.`
+      : `빈티지 샵 ${shop.name}의 사진과 방문 후기를 빈틀리(Vintly)에서 확인해 보세요.`,
   );
   const firstImage = shop.imgList?.[0]?.imgPath;
 
@@ -150,17 +150,51 @@ export function buildShopMetadata(
     alternates: { canonical: `/shops/${shopId}` },
     openGraph: {
       type: "website",
-      title: `${title} | Vintly`,
+      title: `${title} | Vintly(빈틀리)`,
       description,
       url: `/shops/${shopId}`,
       images: firstImage ? [{ url: firstImage, alt: shop.name }] : undefined,
     },
     twitter: {
       card: firstImage ? "summary_large_image" : "summary",
-      title: `${title} | Vintly`,
+      title: `${title} | Vintly(빈틀리)`,
       description,
       images: firstImage ? [firstImage] : undefined,
     },
+  };
+}
+
+export function buildShopJsonLd(
+  shopId: number,
+  shop: VintageShopDetail,
+): Record<string, unknown> {
+  const siteUrl = getSiteUrl();
+  const images = (shop.imgList ?? []).map((img) => img.imgPath).filter(Boolean);
+
+  return {
+    "@context": "https://schema.org",
+    "@type": "ClothingStore",
+    name: shop.name,
+    url: `${siteUrl}/shops/${shopId}`,
+    image: images.length > 0 ? images : undefined,
+    address: {
+      "@type": "PostalAddress",
+      addressCountry: "KR",
+      addressRegion: shop.state || undefined,
+      addressLocality: shop.district || undefined,
+      streetAddress: shop.detailAddr || undefined,
+    },
+    geo:
+      Number.isFinite(shop.lat) &&
+      Number.isFinite(shop.lon) &&
+      shop.lat !== 0 &&
+      shop.lon !== 0
+        ? {
+            "@type": "GeoCoordinates",
+            latitude: shop.lat,
+            longitude: shop.lon,
+          }
+        : undefined,
   };
 }
 
@@ -170,15 +204,16 @@ export function buildBoardMetadata(
 ): Metadata {
   if (!board) {
     return {
-      title: "커뮤니티 게시글",
-      description: "Vintly 커뮤니티에서 빈티지 샵 후기와 스타일 이야기를 나눠보세요.",
+      title: "빈티지 커뮤니티 게시글",
+      description:
+        "빈틀리(Vintly) 빈티지 커뮤니티에서 빈티지 샵 후기와 스타일 이야기를 나눠보세요.",
       alternates: { canonical: `/boards/${boardId}` },
     };
   }
 
   const description =
     truncateDescription(board.content) ||
-    `${board.authorNickname}님의 Vintly 커뮤니티 게시글입니다.`;
+    `${board.authorNickname}님의 빈틀리(Vintly) 빈티지 커뮤니티 게시글입니다.`;
   const firstImage = board.imgList?.[0]?.imgPath;
 
   return {
@@ -187,7 +222,7 @@ export function buildBoardMetadata(
     alternates: { canonical: `/boards/${boardId}` },
     openGraph: {
       type: "article",
-      title: `${board.title} | Vintly`,
+      title: `${board.title} | Vintly(빈틀리)`,
       description,
       url: `/boards/${boardId}`,
       publishedTime: board.createdAt || undefined,
@@ -196,7 +231,7 @@ export function buildBoardMetadata(
     },
     twitter: {
       card: firstImage ? "summary_large_image" : "summary",
-      title: `${board.title} | Vintly`,
+      title: `${board.title} | Vintly(빈틀리)`,
       description,
       images: firstImage ? [firstImage] : undefined,
     },

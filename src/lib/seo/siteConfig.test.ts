@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   buildBoardMetadata,
+  buildShopJsonLd,
   buildShopMetadata,
   fetchPublicSitemapData,
   normalizeOrigin,
@@ -66,6 +67,29 @@ describe("SEO siteConfig helpers", () => {
     expect(boardMeta.title).toBe("성수동 빈티지 투어 후기");
     expect(boardMeta.alternates?.canonical).toBe("/boards/12");
     expect(boardMeta.description).toContain("주말에 다녀온 매장들");
+  });
+
+  it("builds ClothingStore JSON-LD with address and geo coordinates", () => {
+    const jsonLd = buildShopJsonLd(7, {
+      vintageId: 7,
+      name: "연남 빈티지",
+      state: "서울특별시",
+      district: "마포구",
+      detailAddr: "연남동 12-3",
+      lat: 37.56,
+      lon: 126.92,
+      imgList: [{ vintageImgId: 1, imgPath: "https://vintly.co.kr/images/vintage/1.jpg" }],
+      likeCount: 5,
+      liked: false,
+      comments: [],
+    });
+    expect(jsonLd["@type"]).toBe("ClothingStore");
+    expect(jsonLd.name).toBe("연남 빈티지");
+    expect(jsonLd.geo).toEqual({
+      "@type": "GeoCoordinates",
+      latitude: 37.56,
+      longitude: 126.92,
+    });
   });
 
   it("returns empty arrays gracefully when sitemap backend fails", async () => {

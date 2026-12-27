@@ -3,6 +3,7 @@ import Link from "next/link";
 import { ShopDetailView } from "@/components/shops/ShopDetailView";
 import { HangerEmptyState } from "@/components/ui/VintlyPrimitives";
 import {
+  buildShopJsonLd,
   buildShopMetadata,
   fetchPublicShopForSeo,
 } from "@/lib/seo/siteConfig";
@@ -43,5 +44,18 @@ export default async function ShopDetailPage({
     );
   }
 
-  return <ShopDetailView shopId={shopId} />;
+  const shop = await fetchPublicShopForSeo(shopId);
+  const jsonLd = shop ? buildShopJsonLd(shopId, shop) : null;
+
+  return (
+    <>
+      {jsonLd ? (
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+        />
+      ) : null}
+      <ShopDetailView shopId={shopId} />
+    </>
+  );
 }
