@@ -1,9 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { FileText, PlaySquare, Store, User } from "lucide-react";
-import type { ReactNode } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { FileText, LogOut, PlaySquare, Store, User } from "lucide-react";
+import { useState, type ReactNode } from "react";
 import { useAuth } from "@/lib/auth/authStore";
 
 const NAV_ITEMS = [
@@ -15,8 +15,21 @@ const NAV_ITEMS = [
 
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname() ?? "/";
-  const { user, ready } = useAuth();
+  const router = useRouter();
+  const { user, ready, logout } = useAuth();
+  const [loggingOut, setLoggingOut] = useState(false);
   const isAuthRoute = pathname.startsWith("/auth");
+
+  async function handleLogout() {
+    if (loggingOut) return;
+    setLoggingOut(true);
+    try {
+      await logout();
+      router.push("/");
+    } finally {
+      setLoggingOut(false);
+    }
+  }
 
   if (isAuthRoute) {
     return <main className="min-h-screen bg-[var(--vintly-bg)]">{children}</main>;
@@ -55,17 +68,30 @@ export function AppShell({ children }: { children: ReactNode }) {
             </nav>
           </div>
 
-          <div className="flex items-center gap-3">
-            {ready && user ? (
-              <Link
-                href="/mypage"
-                className="flex items-center gap-2 rounded-full bg-[var(--vintly-surface)] px-3.5 py-1.5 text-sm font-bold text-[var(--vintly-ink)] transition hover:bg-[var(--vintly-surface-muted)]"
-              >
-                <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[var(--vintly-accent-tint)] text-xs font-extrabold text-[var(--vintly-accent)]">
-                  {(user.nickname || "?").slice(0, 1).toUpperCase()}
-                </span>
-                <span>{user.nickname}</span>
-              </Link>
+          <div className="flex items-center gap-2.5">
+            {!ready ? (
+              <div className="h-9 w-24 animate-pulse rounded-full bg-[var(--vintly-surface)]" />
+            ) : user ? (
+              <>
+                <Link
+                  href="/mypage"
+                  className="flex items-center gap-2 rounded-full bg-[var(--vintly-surface)] px-3.5 py-1.5 text-sm font-bold text-[var(--vintly-ink)] transition hover:bg-[var(--vintly-surface-muted)]"
+                >
+                  <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[var(--vintly-accent-tint)] text-xs font-extrabold text-[var(--vintly-accent)]">
+                    {(user.nickname || "?").slice(0, 1).toUpperCase()}
+                  </span>
+                  <span>{user.nickname}</span>
+                </Link>
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  disabled={loggingOut}
+                  className="flex items-center gap-1.5 rounded-full border border-[var(--vintly-border)] px-3.5 py-1.5 text-xs font-semibold text-[var(--vintly-ink-secondary)] transition hover:bg-[var(--vintly-surface)] disabled:opacity-50"
+                >
+                  <LogOut className="h-3.5 w-3.5" />
+                  <span>{loggingOut ? "로그아웃 중..." : "로그아웃"}</span>
+                </button>
+              </>
             ) : (
               <Link
                 href="/auth/login"

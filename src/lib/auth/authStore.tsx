@@ -10,6 +10,12 @@ import {
   type ReactNode,
 } from "react";
 import { createApiClient } from "@/lib/api/client";
+import {
+  loginWithEmail,
+  logoutSession,
+  saveLastLoginEmail,
+  type LoginActionResult,
+} from "@/lib/auth/authService";
 
 export interface CurrentUser {
   memberId: number;
@@ -22,6 +28,7 @@ interface AuthContextValue {
   user: CurrentUser | null;
   accessToken: string | null;
   ready: boolean;
+  login: (email: string, password: string) => Promise<LoginActionResult>;
   setSession: (accessToken: string, user: CurrentUser) => void;
   refreshUser: () => Promise<boolean>;
   logout: () => Promise<void>;
@@ -35,12 +42,14 @@ function notifySessionCleared() {
   sessionListeners.forEach((fn) => fn());
 }
 
+function setMemoryAccessToken(token: string | null) {
+  memoryAccessToken = token;
+}
+
 export const apiClient = createApiClient({
   baseUrl: process.env.NEXT_PUBLIC_API_BASE_URL ?? "",
   getAccessToken: () => memoryAccessToken,
-  setAccessToken: (token) => {
-    memoryAccessToken = token;
-  },
+  setAccessToken: setMemoryAccessToken,
   onSessionExpired: () => {
     memoryAccessToken = null;
     notifySessionCleared();
@@ -76,14 +85,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(nextUser);
   }, []);
 
+  const login = useCallback(
+    async (email: string, password: string): Promise<LoginActionResult> => {
+      const result = await loginWithEmail(
+        apiClient,
+        setMemoryAccessToken,
+        email,
+        password,
+      );
+      if (result.ok) {
+        setSession(result.accessToken, result.user);
+        saveLastLoginEmail(email);
+      } else {
+        clearLocalSession();
+      }
+      return result;
+    },
+    [clearLocalSession, setSession],
+  );
+
   const logout = useCallback(async () => {
-    try {
-      await apiClient.post("/logout", {}, { authRetry: false, timeoutMs: 5000 });
-    } catch {
-      // 오프라인/서버 오류여도 로컬 세션은 항상 정리
-    } finally {
-      clearLocalSession();
-    }
+    await logoutSession(apiClient, clearLocalSession);
   }, [clearLocalSession]);
 
   useEffect(() => {
@@ -122,6 +144,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       user,
       accessToken,
       ready,
+      login,
       setSession,
       refreshUser,
       logout,
@@ -131,6 +154,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       user,
       accessToken,
       ready,
+      login,
       setSession,
       refreshUser,
       logout,
