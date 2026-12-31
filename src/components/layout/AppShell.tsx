@@ -39,54 +39,56 @@ export function AppShell({ children }: { children: ReactNode }) {
     <div className="flex min-h-screen flex-col bg-[var(--vintly-bg)]">
       {/* PC 상단 내비게이션 바 */}
       <header className="sticky top-0 z-30 hidden border-b border-[var(--vintly-border)] bg-[var(--vintly-bg)]/95 backdrop-blur lg:block">
-        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-6">
-          <div className="flex items-center gap-8">
-            <Link
-              href="/"
-              className="text-lg font-black tracking-[0.2em] text-[var(--vintly-wordmark)]"
-            >
-              VINTLY
-            </Link>
-            <nav className="flex items-center gap-1.5" aria-label="주요 메뉴">
-              {NAV_ITEMS.map(({ href, label, icon: Icon, match }) => {
-                const active = match(pathname);
-                return (
-                  <Link
-                    key={href}
-                    href={href}
-                    className={`flex items-center gap-2 rounded-full px-4 py-2 text-sm transition ${
-                      active
-                        ? "bg-[var(--vintly-accent-tint)] font-extrabold text-[var(--vintly-accent)]"
-                        : "font-semibold text-[var(--vintly-ink-secondary)] hover:bg-[var(--vintly-surface)]"
-                    }`}
-                  >
-                    <Icon className="h-4 w-4" />
-                    <span>{label}</span>
-                  </Link>
-                );
-              })}
-            </nav>
-          </div>
+        <div className="mx-auto grid h-16 max-w-6xl grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-4 px-6">
+          <Link
+            href="/"
+            className="justify-self-start text-lg font-black tracking-[0.2em] text-[var(--vintly-wordmark)]"
+          >
+            VINTLY
+          </Link>
 
-          <div className="flex items-center gap-2.5">
+          <nav
+            className="flex items-center justify-center gap-1.5 justify-self-center"
+            aria-label="주요 메뉴"
+          >
+            {NAV_ITEMS.map(({ href, label, icon: Icon, match }) => {
+              const active = match(pathname);
+              return (
+                <Link
+                  key={href}
+                  href={href}
+                  className={`flex items-center gap-2 whitespace-nowrap rounded-full px-4 py-2 text-sm transition ${
+                    active
+                      ? "bg-[var(--vintly-accent-tint)] font-extrabold text-[var(--vintly-accent)]"
+                      : "font-semibold text-[var(--vintly-ink-secondary)] hover:bg-[var(--vintly-surface)]"
+                  }`}
+                >
+                  <Icon className="h-4 w-4 shrink-0" />
+                  <span>{label}</span>
+                </Link>
+              );
+            })}
+          </nav>
+
+          <div className="flex min-w-0 items-center justify-end gap-2.5 justify-self-end">
             {!ready ? (
               <div className="h-9 w-24 animate-pulse rounded-full bg-[var(--vintly-surface)]" />
             ) : user ? (
               <>
                 <Link
                   href="/mypage"
-                  className="flex items-center gap-2 rounded-full bg-[var(--vintly-surface)] px-3.5 py-1.5 text-sm font-bold text-[var(--vintly-ink)] transition hover:bg-[var(--vintly-surface-muted)]"
+                  className="flex min-w-0 items-center gap-2 rounded-full bg-[var(--vintly-surface)] px-3.5 py-1.5 text-sm font-bold text-[var(--vintly-ink)] transition hover:bg-[var(--vintly-surface-muted)]"
                 >
-                  <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[var(--vintly-accent-tint)] text-xs font-extrabold text-[var(--vintly-accent)]">
+                  <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[var(--vintly-accent-tint)] text-xs font-extrabold text-[var(--vintly-accent)]">
                     {(user.nickname || "?").slice(0, 1).toUpperCase()}
                   </span>
-                  <span>{user.nickname}</span>
+                  <span className="max-w-[120px] truncate">{user.nickname}</span>
                 </Link>
                 <button
                   type="button"
                   onClick={handleLogout}
                   disabled={loggingOut}
-                  className="flex items-center gap-1.5 rounded-full border border-[var(--vintly-border)] px-3.5 py-1.5 text-xs font-semibold text-[var(--vintly-ink-secondary)] transition hover:bg-[var(--vintly-surface)] disabled:opacity-50"
+                  className="flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-[var(--vintly-border)] px-3.5 py-1.5 text-xs font-semibold text-[var(--vintly-ink-secondary)] transition hover:bg-[var(--vintly-surface)] disabled:opacity-50"
                 >
                   <LogOut className="h-3.5 w-3.5" />
                   <span>{loggingOut ? "로그아웃 중..." : "로그아웃"}</span>
@@ -95,7 +97,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             ) : (
               <Link
                 href="/auth/login"
-                className="rounded-full bg-[var(--vintly-dark-tag)] px-5 py-2 text-sm font-bold text-white transition hover:opacity-90"
+                className="shrink-0 whitespace-nowrap rounded-full bg-[var(--vintly-dark-tag)] px-5 py-2 text-sm font-bold text-white transition hover:opacity-90"
               >
                 로그인
               </Link>

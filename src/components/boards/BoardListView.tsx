@@ -83,6 +83,7 @@ export function BoardListView() {
     <div className="mx-auto max-w-4xl pb-12 lg:px-6">
       <PageHeader
         title="커뮤니티"
+        showWordmark={false}
         trailing={
           <Link
             href="/boards/new"

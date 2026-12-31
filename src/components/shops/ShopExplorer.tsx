@@ -12,7 +12,7 @@ import {
   Store,
   X,
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { NaverShopMap } from "@/components/map/NaverShopMap";
 import {
   HangerEmptyState,
@@ -56,8 +56,56 @@ function ShopThumbnail({
   );
 }
 
+function scrollShopItemIntoView(
+  container: HTMLElement | null,
+  shopId: number,
+  mode: "center" | "nearest",
+) {
+  if (!container || container.clientHeight === 0) return;
+
+  const item = container.querySelector<HTMLElement>(
+    `[data-shop-id="${shopId}"]`,
+  );
+  if (!item) return;
+
+  const containerRect = container.getBoundingClientRect();
+  const itemRect = item.getBoundingClientRect();
+  const itemTopInContainer =
+    itemRect.top - containerRect.top + container.scrollTop;
+  const itemBottomInContainer = itemTopInContainer + itemRect.height;
+
+  const scrollToTop = (top: number) => {
+    const clampedTop = Math.max(0, top);
+    if (typeof container.scrollTo === "function") {
+      container.scrollTo({ top: clampedTop, behavior: "smooth" });
+    } else {
+      container.scrollTop = clampedTop;
+    }
+  };
+
+  if (mode === "center") {
+    const targetTop =
+      itemTopInContainer - (container.clientHeight - itemRect.height) / 2;
+    scrollToTop(targetTop);
+    return;
+  }
+
+  const padding = 16;
+  if (itemTopInContainer < container.scrollTop + padding) {
+    scrollToTop(itemTopInContainer - padding);
+  } else if (
+    itemBottomInContainer >
+    container.scrollTop + container.clientHeight - padding
+  ) {
+    scrollToTop(itemBottomInContainer - container.clientHeight + padding);
+  }
+}
+
 export function ShopExplorer() {
   const router = useRouter();
+  const desktopListContainerRef = useRef<HTMLDivElement | null>(null);
+  const mobileListContainerRef = useRef<HTMLDivElement | null>(null);
+  const selectionSourceRef = useRef<"map" | "list" | null>(null);
 
   const [allShops, setAllShops] = useState<VintageShopSummary[]>([]);
   const [regionShops, setRegionShops] = useState<VintageShopSummary[]>([]);
@@ -131,6 +179,46 @@ export function ShopExplorer() {
       visibleShops[0]
     );
   }, [selectedShopId, visibleShops]);
+
+  const activeSelectedShopId = selectedShop?.vintageId ?? null;
+
+  const handleSelectShop = useCallback(
+    (shop: VintageShopSummary, source: "map" | "list") => {
+      if (activeSelectedShopId === shop.vintageId) {
+        router.push(`/shops/${shop.vintageId}`);
+        return;
+      }
+      selectionSourceRef.current = source;
+      setSelectedShopId(shop.vintageId);
+    },
+    [activeSelectedShopId, router],
+  );
+
+  const handleMapSelectShop = useCallback(
+    (shop: VintageShopSummary) => handleSelectShop(shop, "map"),
+    [handleSelectShop],
+  );
+
+  useEffect(() => {
+    if (activeSelectedShopId === null) return;
+
+    const source = selectionSourceRef.current;
+    selectionSourceRef.current = null;
+
+    const scrollMode = source === "list" ? "nearest" : "center";
+    scrollShopItemIntoView(
+      desktopListContainerRef.current,
+      activeSelectedShopId,
+      scrollMode,
+    );
+    if (mobileMode === "list") {
+      scrollShopItemIntoView(
+        mobileListContainerRef.current,
+        activeSelectedShopId,
+        scrollMode,
+      );
+    }
+  }, [activeSelectedShopId, mobileMode]);
 
   const hasActiveFilter = Boolean(selectedState || selectedDistrict || query.trim());
 
@@ -254,9 +342,13 @@ export function ShopExplorer() {
 
         if (isSelected) {
           return (
-            <li key={shop.vintageId}>
+            <li
+              key={shop.vintageId}
+              data-shop-id={shop.vintageId}
+              aria-current="true"
+            >
               <StitchedDarkCard
-                onClick={() => router.push(`/shops/${shop.vintageId}`)}
+                onClick={() => handleSelectShop(shop, "list")}
               >
                 <div className="flex items-center gap-3.5 px-1 py-0.5">
                   <ShopThumbnail shop={shop} sizeClass="h-14 w-14" />
@@ -279,12 +371,12 @@ export function ShopExplorer() {
         }
 
         return (
-          <li key={shop.vintageId}>
+          <li key={shop.vintageId} data-shop-id={shop.vintageId}>
             <div className="flex items-center gap-3.5 rounded-[20px] bg-[var(--vintly-surface)] p-3.5 transition hover:bg-[var(--vintly-surface-muted)]">
               <button
                 type="button"
-                onClick={() => setSelectedShopId(shop.vintageId)}
-                className="flex min-w-0 flex-1 items-center gap-3.5 text-left"
+                onClick={() => handleSelectShop(shop, "list")}
+                className="flex min-w-0 flex-1 cursor-pointer items-center gap-3.5 text-left"
               >
                 <ShopThumbnail shop={shop} sizeClass="h-14 w-14" />
                 <div className="min-w-0 flex-1">
@@ -336,14 +428,19 @@ export function ShopExplorer() {
             {filterBar}
           </div>
 
-          <div className="flex-1 overflow-y-auto px-5 pt-4">{shopListContent}</div>
+          <div
+            ref={desktopListContainerRef}
+            className="flex-1 overflow-y-auto px-5 pt-4"
+          >
+            {shopListContent}
+          </div>
         </aside>
 
         <section className="relative flex-1">
           <NaverShopMap
             shops={visibleShops}
-            selectedShopId={selectedShop?.vintageId ?? null}
-            onSelectShop={(shop) => setSelectedShopId(shop.vintageId)}
+            selectedShopId={activeSelectedShopId}
+            onSelectShop={handleMapSelectShop}
             onRefresh={handleRefresh}
             refreshing={loading}
           />
@@ -394,8 +491,8 @@ export function ShopExplorer() {
           <div className="relative flex-1">
             <NaverShopMap
               shops={visibleShops}
-              selectedShopId={selectedShop?.vintageId ?? null}
-              onSelectShop={(shop) => setSelectedShopId(shop.vintageId)}
+              selectedShopId={activeSelectedShopId}
+              onSelectShop={handleMapSelectShop}
               onRefresh={handleRefresh}
               refreshing={loading}
             />
@@ -437,7 +534,12 @@ export function ShopExplorer() {
             ) : null}
           </div>
         ) : (
-          <div className="flex-1 overflow-y-auto px-5 pt-4">{shopListContent}</div>
+          <div
+            ref={mobileListContainerRef}
+            className="flex-1 overflow-y-auto px-5 pt-4"
+          >
+            {shopListContent}
+          </div>
         )}
       </div>
     </>

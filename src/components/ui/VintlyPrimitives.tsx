@@ -30,7 +30,7 @@ export function StitchedDarkCard({
       <button
         type="button"
         onClick={onClick}
-        className={`block w-full text-left transition-transform active:scale-[0.99] ${className}`}
+        className={`block w-full cursor-pointer text-left transition-transform active:scale-[0.99] ${className}`}
       >
         {inner}
       </button>
@@ -44,25 +44,31 @@ interface PageHeaderProps {
   title: string;
   trailing?: ReactNode;
   className?: string;
+  showWordmark?: boolean;
 }
 
 /**
- * 주요 탭 공통 헤더: 캐러멜 브라운(#A96F3D) VINTLY 워드마크 + 굵은 타이틀.
+ * 주요 탭 공통 헤더: 선택적 캐러멜 브라운(#A96F3D) VINTLY 워드마크 + 굵은 타이틀.
  */
 export function PageHeader({
   title,
   trailing,
   className = "",
+  showWordmark = true,
 }: PageHeaderProps) {
   return (
     <header
       className={`flex items-end justify-between gap-3 bg-[var(--vintly-bg)] px-5 pb-4 pt-5 lg:px-0 ${className}`}
     >
       <div className="min-w-0">
-        <p className="text-[13px] font-extrabold tracking-[0.2em] text-[var(--vintly-wordmark)]">
-          VINTLY
-        </p>
-        <h1 className="mt-1 text-[27px] font-black leading-tight tracking-[-0.03em] text-[var(--vintly-ink)]">
+        {showWordmark ? (
+          <p className="text-[13px] font-extrabold tracking-[0.2em] text-[var(--vintly-wordmark)]">
+            VINTLY
+          </p>
+        ) : null}
+        <h1
+          className={`${showWordmark ? "mt-1 " : ""}text-[27px] font-black leading-tight tracking-[-0.03em] text-[var(--vintly-ink)]`}
+        >
           {title}
         </h1>
       </div>
