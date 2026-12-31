@@ -114,7 +114,7 @@ function LoginForm() {
             VINTLY
           </Link>
           <p className="mt-2 text-sm text-[var(--vintly-ink-secondary)]">
-            빈티지를 좋아하는 사람들을 위한 커뮤니티
+            빈틀리 (Vintly) — 빈티지를 좋아하는 사람들을 위한 커뮤니티
           </p>
         </div>
 

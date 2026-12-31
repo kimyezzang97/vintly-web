@@ -488,8 +488,13 @@ export function ShopExplorer() {
           <div className="border-b border-[var(--vintly-border)] px-5 pt-5 pb-4">
             <div className="mb-3.5 flex items-end justify-between">
               <div>
-                <p className="text-[11px] font-extrabold tracking-[0.2em] text-[var(--vintly-wordmark)]">
-                  VINTLY MAP
+                <p className="flex items-baseline gap-1.5">
+                  <span className="text-[11px] font-extrabold tracking-[0.2em] text-[var(--vintly-wordmark)]">
+                    VINTLY MAP
+                  </span>
+                  <span className="text-[11px] font-bold tracking-[-0.02em] text-[var(--vintly-ink-muted)]">
+                    빈틀리
+                  </span>
                 </p>
                 <h1 className="mt-0.5 text-2xl font-black tracking-[-0.03em] text-[var(--vintly-ink)]">
                   빈티지 샵
@@ -510,6 +515,9 @@ export function ShopExplorer() {
             className="flex-1 overflow-y-auto px-5 pt-4"
           >
             {shopListContent}
+            <p className="py-4 text-center text-[11px] font-medium text-[var(--vintly-ink-muted)]">
+              빈틀리 (Vintly) · 전국 빈티지 샵 지도 &amp; 커뮤니티
+            </p>
           </div>
         </aside>
 

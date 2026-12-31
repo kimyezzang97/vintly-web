@@ -62,8 +62,13 @@ export function PageHeader({
     >
       <div className="min-w-0">
         {showWordmark ? (
-          <p className="text-[13px] font-extrabold tracking-[0.2em] text-[var(--vintly-wordmark)]">
-            VINTLY
+          <p className="flex items-baseline gap-1.5">
+            <span className="text-[13px] font-extrabold tracking-[0.2em] text-[var(--vintly-wordmark)]">
+              VINTLY
+            </span>
+            <span className="text-[11px] font-bold tracking-[-0.02em] text-[var(--vintly-ink-muted)]">
+              빈틀리
+            </span>
           </p>
         ) : null}
         <h1

@@ -2,25 +2,30 @@ import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { AuthProvider } from "@/lib/auth/authStore";
 import { AppShell } from "@/components/layout/AppShell";
-import { getSiteUrl } from "@/lib/seo/siteConfig";
+import {
+  buildSiteJsonLd,
+  getSiteUrl,
+  SITE_BRAND_NAME,
+  SITE_DESCRIPTION,
+  SITE_TITLE,
+} from "@/lib/seo/siteConfig";
 import "./globals.css";
 
 const siteUrl = getSiteUrl();
-
-const SITE_TITLE = "Vintly(빈틀리) — 빈티지 샵 지도 & 빈티지 커뮤니티";
-const SITE_DESCRIPTION =
-  "빈틀리(Vintly)는 전국 빈티지 샵 위치와 매장 정보를 지도에서 한눈에 찾고, 방문 후기·코디·게시글로 소통하는 빈티지 커뮤니티 플랫폼입니다.";
+const googleSiteVerification =
+  process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION?.trim() || undefined;
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
-  applicationName: "Vintly(빈틀리)",
+  applicationName: SITE_BRAND_NAME,
   title: {
     default: SITE_TITLE,
-    template: "%s | Vintly(빈틀리)",
+    template: `%s | ${SITE_BRAND_NAME}`,
   },
   description: SITE_DESCRIPTION,
   keywords: [
     "빈틀리",
+    "빈틀리 빈티지",
     "Vintly",
     "vintly",
     "빈티지 커뮤니티",
@@ -35,6 +40,7 @@ export const metadata: Metadata = {
     canonical: "/",
   },
   verification: {
+    google: googleSiteVerification,
     other: {
       "naver-site-verification": "e38a1456885f40d93bf15f4861e8121f6feb073c",
     },
@@ -42,7 +48,7 @@ export const metadata: Metadata = {
   openGraph: {
     type: "website",
     locale: "ko_KR",
-    siteName: "Vintly(빈틀리)",
+    siteName: SITE_BRAND_NAME,
     title: SITE_TITLE,
     description: SITE_DESCRIPTION,
     url: "/",
@@ -54,14 +60,7 @@ export const metadata: Metadata = {
   },
 };
 
-const websiteJsonLd = {
-  "@context": "https://schema.org",
-  "@type": "WebSite",
-  name: "Vintly(빈틀리)",
-  alternateName: ["Vintly", "빈틀리", "빈티지 커뮤니티 Vintly"],
-  url: siteUrl,
-  description: SITE_DESCRIPTION,
-};
+const siteJsonLd = buildSiteJsonLd(siteUrl);
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
@@ -69,7 +68,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       <body>
         <script
           type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(websiteJsonLd) }}
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(siteJsonLd) }}
         />
         <AuthProvider>
           <AppShell>{children}</AppShell>

@@ -5,6 +5,43 @@ import type { VintageShopDetail, VintageShopSummary } from "@/lib/vintage/types"
 const DEFAULT_SITE_URL = "https://vintly.co.kr";
 const SEO_FETCH_TIMEOUT_MS = 3_500;
 
+export const SITE_BRAND_NAME = "빈틀리 (Vintly)";
+export const SITE_TITLE =
+  "빈틀리 (Vintly) — 전국 빈티지 샵 지도 & 빈티지 커뮤니티";
+export const SITE_DESCRIPTION =
+  "빈틀리 (Vintly)는 전국 빈티지 샵 위치와 매장 정보를 지도에서 한눈에 찾고, 방문 후기·코디·게시글로 소통하는 빈티지 커뮤니티 플랫폼입니다.";
+
+export function buildSiteJsonLd(siteUrl: string): Record<string, unknown> {
+  return {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "WebSite",
+        "@id": `${siteUrl}/#website`,
+        name: "빈틀리",
+        alternateName: [
+          "Vintly",
+          "VINTLY",
+          "빈틀리 (Vintly)",
+          "빈틀리(Vintly)",
+          "빈티지 커뮤니티 빈틀리",
+        ],
+        url: siteUrl,
+        inLanguage: "ko-KR",
+        description: SITE_DESCRIPTION,
+      },
+      {
+        "@type": "Organization",
+        "@id": `${siteUrl}/#organization`,
+        name: "빈틀리",
+        alternateName: ["Vintly", "VINTLY", "빈틀리 (Vintly)"],
+        url: siteUrl,
+        logo: `${siteUrl}/icon.png`,
+      },
+    ],
+  };
+}
+
 export function normalizeOrigin(
   raw: string | undefined,
   fallback = DEFAULT_SITE_URL,
@@ -126,7 +163,8 @@ export function buildShopMetadata(
   if (!shop) {
     return {
       title: "빈티지 샵 상세",
-      description: "빈틀리(Vintly)에서 빈티지 샵 위치와 방문 후기를 확인해 보세요.",
+      description:
+        "빈틀리 (Vintly)에서 빈티지 샵 위치와 방문 후기를 확인해 보세요.",
       alternates: { canonical: `/shops/${shopId}` },
     };
   }
@@ -139,8 +177,8 @@ export function buildShopMetadata(
   const title = region ? `${shop.name} (${region})` : shop.name;
   const description = truncateDescription(
     address
-      ? `${address}에 위치한 빈티지 샵 ${shop.name}. 빈틀리(Vintly) 빈티지 커뮤니티에서 매장 사진, 좋아요, 방문 후기를 확인해 보세요.`
-      : `빈티지 샵 ${shop.name}의 사진과 방문 후기를 빈틀리(Vintly)에서 확인해 보세요.`,
+      ? `${address}에 위치한 빈티지 샵 ${shop.name}. 빈틀리 (Vintly) 빈티지 커뮤니티에서 매장 사진, 좋아요, 방문 후기를 확인해 보세요.`
+      : `빈티지 샵 ${shop.name}의 사진과 방문 후기를 빈틀리 (Vintly)에서 확인해 보세요.`,
   );
   const firstImage = shop.imgList?.[0]?.imgPath;
 
@@ -150,14 +188,14 @@ export function buildShopMetadata(
     alternates: { canonical: `/shops/${shopId}` },
     openGraph: {
       type: "website",
-      title: `${title} | Vintly(빈틀리)`,
+      title: `${title} | ${SITE_BRAND_NAME}`,
       description,
       url: `/shops/${shopId}`,
       images: firstImage ? [{ url: firstImage, alt: shop.name }] : undefined,
     },
     twitter: {
       card: firstImage ? "summary_large_image" : "summary",
-      title: `${title} | Vintly(빈틀리)`,
+      title: `${title} | ${SITE_BRAND_NAME}`,
       description,
       images: firstImage ? [firstImage] : undefined,
     },
@@ -206,14 +244,14 @@ export function buildBoardMetadata(
     return {
       title: "빈티지 커뮤니티 게시글",
       description:
-        "빈틀리(Vintly) 빈티지 커뮤니티에서 빈티지 샵 후기와 스타일 이야기를 나눠보세요.",
+        "빈틀리 (Vintly) 빈티지 커뮤니티에서 빈티지 샵 후기와 스타일 이야기를 나눠보세요.",
       alternates: { canonical: `/boards/${boardId}` },
     };
   }
 
   const description =
     truncateDescription(board.content) ||
-    `${board.authorNickname}님의 빈틀리(Vintly) 빈티지 커뮤니티 게시글입니다.`;
+    `${board.authorNickname}님의 빈틀리 (Vintly) 빈티지 커뮤니티 게시글입니다.`;
   const firstImage = board.imgList?.[0]?.imgPath;
 
   return {
@@ -222,7 +260,7 @@ export function buildBoardMetadata(
     alternates: { canonical: `/boards/${boardId}` },
     openGraph: {
       type: "article",
-      title: `${board.title} | Vintly(빈틀리)`,
+      title: `${board.title} | ${SITE_BRAND_NAME}`,
       description,
       url: `/boards/${boardId}`,
       publishedTime: board.createdAt || undefined,
@@ -231,7 +269,7 @@ export function buildBoardMetadata(
     },
     twitter: {
       card: firstImage ? "summary_large_image" : "summary",
-      title: `${board.title} | Vintly(빈틀리)`,
+      title: `${board.title} | ${SITE_BRAND_NAME}`,
       description,
       images: firstImage ? [firstImage] : undefined,
     },
