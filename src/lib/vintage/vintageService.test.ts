@@ -3,6 +3,7 @@ import { createApiClient } from "@/lib/api/client";
 import { buildShopMarkerHtml, escapeHtml } from "@/lib/map/naverMaps";
 import { blockMember, createReport } from "@/lib/moderation/moderationService";
 import {
+  buildNaverMapSearchUrl,
   createVintageComment,
   deleteVintageComment,
   extractRegionOptions,
@@ -61,6 +62,32 @@ describe("vintage pure helpers", () => {
       "서울특별시 마포구 연남동 12-3",
     );
     expect(formatFullAddress(SAMPLE_SHOPS[2])).toBe("부산광역시 수영구");
+  });
+
+  it("builds Naver Map search URL using region and shop name without detailAddr", () => {
+    expect(buildNaverMapSearchUrl(SAMPLE_SHOPS[0])).toBe(
+      `https://map.naver.com/p/search/${encodeURIComponent("서울특별시 마포구 연남 빈티지")}`,
+    );
+    expect(
+      buildNaverMapSearchUrl({
+        name: "세종 빈티지",
+        state: "세종특별자치시",
+        district: "세종특별자치시",
+        detailAddr: "한누리대로 100 2층",
+      }),
+    ).toBe(
+      `https://map.naver.com/p/search/${encodeURIComponent("세종특별자치시 세종 빈티지")}`,
+    );
+    expect(
+      buildNaverMapSearchUrl({
+        name: "  ",
+        state: "서울특별시",
+        district: "마포구",
+        detailAddr: "연남동 12-3",
+      }),
+    ).toBe(
+      `https://map.naver.com/p/search/${encodeURIComponent("서울특별시 마포구 연남동 12-3")}`,
+    );
   });
 
   it("extracts sorted unique region options", () => {
