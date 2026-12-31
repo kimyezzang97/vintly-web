@@ -247,7 +247,7 @@ export function ShopRegisterRequestModal({
                   }
                 }}
                 disabled={submitting}
-                placeholder="예: 밀리언아카이브"
+                placeholder="예: 라이저버브"
                 aria-invalid={Boolean(fieldErrors.shopName)}
                 className="w-full rounded-xl border border-[var(--vintly-border)] bg-[var(--vintly-surface)] px-3.5 py-2.5 text-sm text-[var(--vintly-ink)] placeholder:text-[var(--vintly-ink-muted)] transition outline-none focus:border-[var(--vintly-accent)] focus:bg-white"
               />
@@ -278,7 +278,7 @@ export function ShopRegisterRequestModal({
                   }
                 }}
                 disabled={submitting}
-                placeholder="예: 서울 성동구 성수이로 152 2층"
+                placeholder="예: 서울 마포구 월드컵로11길 44 1층"
                 aria-invalid={Boolean(fieldErrors.address)}
                 className="w-full rounded-xl border border-[var(--vintly-border)] bg-[var(--vintly-surface)] px-3.5 py-2.5 text-sm text-[var(--vintly-ink)] placeholder:text-[var(--vintly-ink-muted)] transition outline-none focus:border-[var(--vintly-accent)] focus:bg-white"
               />
@@ -315,7 +315,7 @@ export function ShopRegisterRequestModal({
                   }
                 }}
                 disabled={submitting}
-                placeholder="예: @millionarchive 또는 인스타그램 URL"
+                placeholder="예: @riseabove_kr 또는 인스타그램 URL"
                 aria-invalid={Boolean(fieldErrors.instagram)}
                 className="w-full rounded-xl border border-[var(--vintly-border)] bg-[var(--vintly-surface)] px-3.5 py-2.5 text-sm text-[var(--vintly-ink)] placeholder:text-[var(--vintly-ink-muted)] transition outline-none focus:border-[var(--vintly-accent)] focus:bg-white"
               />
