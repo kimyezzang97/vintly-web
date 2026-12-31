@@ -71,6 +71,7 @@ export function YoutubeListView() {
     <div className="mx-auto max-w-5xl pb-12 lg:px-6">
       <PageHeader
         title="빈티지 YouTube"
+        showWordmark={false}
         trailing={
           <span className="pb-0.5 text-sm font-semibold text-[var(--vintly-ink-muted)]">
             <strong className="text-[22px] font-extrabold tabular-nums text-[var(--vintly-accent)]">

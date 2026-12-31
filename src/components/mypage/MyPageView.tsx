@@ -258,7 +258,7 @@ export function MyPageView() {
 
   return (
     <div className="mx-auto max-w-2xl pb-14 lg:px-6">
-      <PageHeader title="마이" />
+      <PageHeader title="마이" showWordmark={false} />
 
       <div className="space-y-6 px-5 lg:px-0">
         {!ready ? (
