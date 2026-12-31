@@ -70,7 +70,7 @@ describe("SEO siteConfig helpers", () => {
     expect(boardMeta.description).toContain("주말에 다녀온 매장들");
   });
 
-  it("builds ClothingStore JSON-LD with address and geo coordinates", () => {
+  it("builds ClothingStore JSON-LD with address, geo coordinates, and optional Instagram sameAs", () => {
     const jsonLd = buildShopJsonLd(7, {
       vintageId: 7,
       name: "연남 빈티지",
@@ -79,6 +79,7 @@ describe("SEO siteConfig helpers", () => {
       detailAddr: "연남동 12-3",
       lat: 37.56,
       lon: 126.92,
+      instagram: "@yeonnam_vintage",
       imgList: [{ vintageImgId: 1, imgPath: "https://vintly.co.kr/images/vintage/1.jpg" }],
       likeCount: 5,
       liked: false,
@@ -86,11 +87,28 @@ describe("SEO siteConfig helpers", () => {
     });
     expect(jsonLd["@type"]).toBe("ClothingStore");
     expect(jsonLd.name).toBe("연남 빈티지");
+    expect(jsonLd.sameAs).toEqual(["https://www.instagram.com/yeonnam_vintage/"]);
     expect(jsonLd.geo).toEqual({
       "@type": "GeoCoordinates",
       latitude: 37.56,
       longitude: 126.92,
     });
+
+    const jsonLdWithoutInsta = buildShopJsonLd(8, {
+      vintageId: 8,
+      name: "성수 아카이브",
+      state: "서울특별시",
+      district: "성동구",
+      detailAddr: "성수동2가 55",
+      lat: 37.54,
+      lon: 127.05,
+      instagram: null,
+      imgList: [],
+      likeCount: 0,
+      liked: false,
+      comments: [],
+    });
+    expect(jsonLdWithoutInsta.sameAs).toBeUndefined();
   });
 
   it("builds WebSite and Organization JSON-LD prioritizing Korean brand name", () => {

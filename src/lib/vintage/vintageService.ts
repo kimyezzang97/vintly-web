@@ -23,6 +23,12 @@ function toNumber(value: unknown): number {
   return Number.isFinite(parsed) ? parsed : 0;
 }
 
+function normalizeOptionalString(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  return trimmed ? trimmed : null;
+}
+
 function normalizeShopSummary(raw: VintageShopSummary): VintageShopSummary {
   return {
     ...raw,
@@ -33,6 +39,7 @@ function normalizeShopSummary(raw: VintageShopSummary): VintageShopSummary {
     district: raw.district ?? "",
     detailAddr: raw.detailAddr ?? "",
     thumbnailPath: raw.thumbnailPath ?? null,
+    instagram: normalizeOptionalString(raw.instagram),
   };
 }
 
@@ -45,10 +52,141 @@ function normalizeShopDetail(raw: VintageShopDetail): VintageShopDetail {
     state: raw.state ?? "",
     district: raw.district ?? "",
     detailAddr: raw.detailAddr ?? "",
+    instagram: normalizeOptionalString(raw.instagram),
     imgList: Array.isArray(raw.imgList) ? raw.imgList : [],
     likeCount: toNumber(raw.likeCount),
     liked: Boolean(raw.liked),
     comments: Array.isArray(raw.comments) ? raw.comments : [],
+  };
+}
+
+export interface InstagramLinkInfo {
+  url: string;
+  handle: string | null;
+  label: string;
+}
+
+const INSTAGRAM_HOSTS = new Set([
+  "instagram.com",
+  "www.instagram.com",
+  "m.instagram.com",
+  "instagr.am",
+  "www.instagr.am",
+]);
+
+const INSTAGRAM_RESERVED_SEGMENTS = new Set([
+  "p",
+  "reel",
+  "reels",
+  "stories",
+  "explore",
+  "tv",
+  "accounts",
+  "direct",
+  "s",
+  "about",
+  "developer",
+  "legal",
+  "privacy",
+  "terms",
+]);
+
+const INSTAGRAM_USERNAME_PATTERN =
+  /^(?!\.)(?!.*\.\.)[A-Za-z0-9._]{1,64}(?<!\.)$/;
+
+function decodeURIComponentSafe(value: string): string {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+}
+
+function isValidInstagramHandle(candidate: string): boolean {
+  return (
+    INSTAGRAM_USERNAME_PATTERN.test(candidate) &&
+    /[A-Za-z0-9_]/.test(candidate)
+  );
+}
+
+/**
+ * 백엔드에서 전달된 빈티지 샵 인스타그램 정보(URL 또는 @핸들/계정명)를
+ * 안전한 https URL과 표시 라벨로 정규화합니다.
+ * 값이 없거나 유효하지 않은 경우 null을 반환합니다.
+ */
+export function resolveInstagramLink(
+  raw: string | null | undefined,
+): InstagramLinkInfo | null {
+  if (typeof raw !== "string") return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+
+  const hasProtocol = /^[a-zA-Z][a-zA-Z\d+\-.]*:/.test(trimmed);
+  const looksLikeInstagramUrl =
+    /^(?:(?:www|m)\.)?(?:instagram\.com|instagr\.am)(?:\/|[?#]|$)/i.test(
+      trimmed,
+    );
+
+  if (hasProtocol || looksLikeInstagramUrl) {
+    let parsed: URL;
+    try {
+      parsed = new URL(hasProtocol ? trimmed : `https://${trimmed}`);
+    } catch {
+      return null;
+    }
+
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+      return null;
+    }
+
+    const host = parsed.hostname.toLowerCase();
+    if (!INSTAGRAM_HOSTS.has(host)) {
+      return null;
+    }
+
+    const segments = parsed.pathname
+      .split("/")
+      .map((seg) => seg.trim())
+      .filter(Boolean);
+
+    if (segments.length === 0) {
+      return null;
+    }
+
+    const first = segments[0];
+    if (INSTAGRAM_RESERVED_SEGMENTS.has(first.toLowerCase())) {
+      if (segments.length < 2) return null;
+      const cleanPath = `/${segments
+        .map((seg) => encodeURIComponent(decodeURIComponentSafe(seg)))
+        .join("/")}/`;
+      return {
+        url: `https://www.instagram.com${cleanPath}`,
+        handle: null,
+        label: "인스타그램",
+      };
+    }
+
+    const candidateHandle = decodeURIComponentSafe(first).replace(/^@+/, "");
+    if (!isValidInstagramHandle(candidateHandle)) {
+      return null;
+    }
+
+    return {
+      url: `https://www.instagram.com/${encodeURIComponent(candidateHandle)}/`,
+      handle: candidateHandle,
+      label: `@${candidateHandle}`,
+    };
+  }
+
+  const candidateHandle = trimmed.replace(/^@+/, "");
+  if (!isValidInstagramHandle(candidateHandle)) {
+    return null;
+  }
+
+  return {
+    url: `https://www.instagram.com/${encodeURIComponent(candidateHandle)}/`,
+    handle: candidateHandle,
+    label: `@${candidateHandle}`,
   };
 }
 

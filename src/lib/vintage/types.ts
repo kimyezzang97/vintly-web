@@ -7,6 +7,7 @@ export interface VintageShopSummary {
   lat: number;
   lon: number;
   thumbnailPath: string | null;
+  instagram?: string | null;
 }
 
 export interface VintageShopImage {
@@ -32,6 +33,7 @@ export interface VintageShopDetail {
   detailAddr: string;
   lat: number;
   lon: number;
+  instagram?: string | null;
   imgList: VintageShopImage[];
   likeCount: number;
   liked: boolean;
