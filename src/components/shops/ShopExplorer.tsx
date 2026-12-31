@@ -8,6 +8,7 @@ import {
   List,
   Map as MapIcon,
   MapPin,
+  Plus,
   RotateCcw,
   Search,
   Store,
@@ -15,6 +16,7 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { NaverShopMap } from "@/components/map/NaverShopMap";
+import { ShopRegisterRequestModal } from "@/components/shops/ShopRegisterRequestModal";
 import {
   HangerEmptyState,
   PageHeader,
@@ -121,9 +123,17 @@ export function ShopExplorer() {
   const [likedLoading, setLikedLoading] = useState(false);
   const [selectedShopId, setSelectedShopId] = useState<number | null>(null);
   const [mobileMode, setMobileMode] = useState<"map" | "list">("map");
+  const [requestModalOpen, setRequestModalOpen] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!toast) return;
+    const timer = setTimeout(() => setToast(null), 3200);
+    return () => clearTimeout(timer);
+  }, [toast]);
 
   const loadShops = useCallback(
     async (stateFilter: string, districtFilter: string, reloadAll = false) => {
@@ -500,12 +510,22 @@ export function ShopExplorer() {
                   빈티지 샵
                 </h1>
               </div>
-              <span className="pb-0.5 text-sm font-semibold text-[var(--vintly-ink-muted)]">
-                <strong className="text-[22px] font-extrabold tabular-nums text-[var(--vintly-accent)]">
-                  {visibleShops.length}
-                </strong>{" "}
-                곳
-              </span>
+              <div className="flex items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setRequestModalOpen(true)}
+                  className="inline-flex cursor-pointer items-center gap-1 whitespace-nowrap rounded-full bg-[var(--vintly-accent-tint)] px-3 py-1.5 text-xs font-extrabold text-[var(--vintly-accent)] transition hover:opacity-90 active:scale-95"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  <span>매장 등록 요청</span>
+                </button>
+                <span className="pb-0.5 text-sm font-semibold text-[var(--vintly-ink-muted)]">
+                  <strong className="text-[22px] font-extrabold tabular-nums text-[var(--vintly-accent)]">
+                    {visibleShops.length}
+                  </strong>{" "}
+                  곳
+                </span>
+              </div>
             </div>
             {filterBar}
           </div>
@@ -538,9 +558,18 @@ export function ShopExplorer() {
           title="빈티지 샵"
           className="pb-3 pt-4"
           trailing={
-            <div className="flex items-center gap-2.5">
-              <span className="text-sm font-semibold text-[var(--vintly-ink-muted)]">
-                <strong className="text-[20px] font-extrabold tabular-nums text-[var(--vintly-accent)]">
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setRequestModalOpen(true)}
+                aria-label="매장 등록 요청"
+                className="inline-flex cursor-pointer items-center gap-1 whitespace-nowrap rounded-full bg-[var(--vintly-accent-tint)] px-2.5 py-1.5 text-xs font-extrabold text-[var(--vintly-accent)] transition hover:opacity-90 active:scale-95"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                <span>등록 요청</span>
+              </button>
+              <span className="whitespace-nowrap text-sm font-semibold text-[var(--vintly-ink-muted)]">
+                <strong className="text-[18px] font-extrabold tabular-nums text-[var(--vintly-accent)]">
                   {visibleShops.length}
                 </strong>{" "}
                 곳
@@ -550,7 +579,7 @@ export function ShopExplorer() {
                 onClick={() =>
                   setMobileMode((prev) => (prev === "map" ? "list" : "map"))
                 }
-                className="flex items-center gap-1.5 rounded-full bg-[var(--vintly-surface)] px-3 py-1.5 text-xs font-bold text-[var(--vintly-ink)]"
+                className="flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-[var(--vintly-surface)] px-3 py-1.5 text-xs font-bold text-[var(--vintly-ink)]"
               >
                 {mobileMode === "map" ? (
                   <>
@@ -633,6 +662,20 @@ export function ShopExplorer() {
           </div>
         )}
       </div>
+      <ShopRegisterRequestModal
+        open={requestModalOpen}
+        onClose={() => setRequestModalOpen(false)}
+        onSuccess={(message) => setToast(message)}
+      />
+
+      {toast ? (
+        <div
+          role="status"
+          className="fixed bottom-24 left-1/2 z-50 -translate-x-1/2 whitespace-nowrap rounded-full bg-[var(--vintly-dark-tag)] px-4 py-2 text-xs font-bold text-white shadow-lg lg:bottom-8"
+        >
+          {toast}
+        </div>
+      ) : null}
     </>
   );
 }
