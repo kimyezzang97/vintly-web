@@ -6,13 +6,22 @@ import {
   ChevronDown,
   ChevronUp,
   ExternalLink,
+  ImagePlus,
   Lock,
+  ShieldCheck,
   Store,
   X,
 } from "lucide-react";
-import { useEffect, useState, type FormEvent } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type FormEvent,
+} from "react";
 import { apiClient, useAuth } from "@/lib/auth/authStore";
 import { PRIVACY_POLICY_URL } from "@/lib/legal/legalLinks";
+import { validateImageFile } from "@/lib/validation/validators";
 import {
   createShopRegisterRequest,
   MAX_CONTACT_LENGTH,
@@ -20,9 +29,16 @@ import {
   MAX_SHOP_ADDRESS_LENGTH,
   MAX_SHOP_INSTAGRAM_LENGTH,
   MAX_SHOP_NAME_LENGTH,
+  MAX_SHOP_REQUEST_IMAGE_COUNT,
   validateShopRegisterRequest,
   type ShopRegisterRequestErrors,
 } from "@/lib/vintage/vintageRequestService";
+
+interface ImagePreviewItem {
+  id: string;
+  file: File;
+  previewUrl: string;
+}
 
 interface ShopRegisterRequestModalProps {
   open: boolean;
@@ -38,17 +54,31 @@ export function ShopRegisterRequestModal({
   const router = useRouter();
   const { user } = useAuth();
 
+  const shopImagesInputRef = useRef<HTMLInputElement | null>(null);
+  const proofImageInputRef = useRef<HTMLInputElement | null>(null);
+  const previewUrlsRef = useRef<Set<string>>(new Set());
+
   const [shopName, setShopName] = useState("");
   const [address, setAddress] = useState("");
   const [instagram, setInstagram] = useState("");
   const [ownerName, setOwnerName] = useState("");
   const [contact, setContact] = useState("");
+  const [shopImages, setShopImages] = useState<ImagePreviewItem[]>([]);
+  const [proofImage, setProofImage] = useState<ImagePreviewItem | null>(null);
   const [privacyAgreed, setPrivacyAgreed] = useState(false);
   const [privacyGuideOpen, setPrivacyGuideOpen] = useState(true);
 
   const [fieldErrors, setFieldErrors] = useState<ShopRegisterRequestErrors>({});
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    const urls = previewUrlsRef.current;
+    return () => {
+      urls.forEach((url) => URL.revokeObjectURL(url));
+      urls.clear();
+    };
+  }, []);
 
   useEffect(() => {
     if (!open) return;
@@ -63,12 +93,22 @@ export function ShopRegisterRequestModal({
 
   if (!open) return null;
 
+  function revokePreviewUrl(url: string) {
+    URL.revokeObjectURL(url);
+    previewUrlsRef.current.delete(url);
+  }
+
   function resetForm() {
+    shopImages.forEach((item) => revokePreviewUrl(item.previewUrl));
+    if (proofImage) revokePreviewUrl(proofImage.previewUrl);
+
     setShopName("");
     setAddress("");
     setInstagram("");
     setOwnerName("");
     setContact("");
+    setShopImages([]);
+    setProofImage(null);
     setPrivacyAgreed(false);
     setFieldErrors({});
     setSubmitError(null);
@@ -78,6 +118,94 @@ export function ShopRegisterRequestModal({
     if (submitting) return;
     setSubmitError(null);
     onClose();
+  }
+
+  function handleShopImagesChange(e: ChangeEvent<HTMLInputElement>) {
+    const files = Array.from(e.target.files ?? []);
+    e.target.value = "";
+    if (files.length === 0) return;
+
+    let remaining = MAX_SHOP_REQUEST_IMAGE_COUNT - shopImages.length;
+    if (remaining <= 0) {
+      setFieldErrors((prev) => ({
+        ...prev,
+        images: `매장 사진은 최대 ${MAX_SHOP_REQUEST_IMAGE_COUNT}장까지 첨부할 수 있습니다.`,
+      }));
+      return;
+    }
+
+    const accepted: ImagePreviewItem[] = [];
+    let firstError: string | undefined;
+
+    for (const file of files) {
+      if (remaining <= 0) {
+        firstError ??= `최대 ${MAX_SHOP_REQUEST_IMAGE_COUNT}장까지만 선택되었습니다.`;
+        break;
+      }
+      const err = validateImageFile(file);
+      if (err) {
+        firstError ??= `${file.name}: ${err}`;
+        continue;
+      }
+      const previewUrl = URL.createObjectURL(file);
+      previewUrlsRef.current.add(previewUrl);
+      accepted.push({
+        id: `${file.name}-${file.size}-${Date.now()}-${Math.random()}`,
+        file,
+        previewUrl,
+      });
+      remaining -= 1;
+    }
+
+    if (accepted.length > 0) {
+      setShopImages((prev) => [...prev, ...accepted]);
+    }
+    setFieldErrors((prev) => ({ ...prev, images: firstError }));
+  }
+
+  function removeShopImage(id: string) {
+    setShopImages((prev) => {
+      const target = prev.find((item) => item.id === id);
+      if (target) revokePreviewUrl(target.previewUrl);
+      return prev.filter((item) => item.id !== id);
+    });
+    setFieldErrors((prev) => ({ ...prev, images: undefined }));
+  }
+
+  function handleProofImageChange(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+
+    const err = validateImageFile(file);
+    if (err) {
+      setFieldErrors((prev) => ({
+        ...prev,
+        ownershipProofImage: `${file.name}: ${err}`,
+      }));
+      return;
+    }
+
+    if (proofImage) {
+      revokePreviewUrl(proofImage.previewUrl);
+    }
+
+    const previewUrl = URL.createObjectURL(file);
+    previewUrlsRef.current.add(previewUrl);
+    setProofImage({
+      id: `${file.name}-${file.size}-${Date.now()}`,
+      file,
+      previewUrl,
+    });
+    setFieldErrors((prev) => ({ ...prev, ownershipProofImage: undefined }));
+  }
+
+  function removeProofImage() {
+    if (proofImage) {
+      revokePreviewUrl(proofImage.previewUrl);
+      setProofImage(null);
+    }
+    setFieldErrors((prev) => ({ ...prev, ownershipProofImage: undefined }));
   }
 
   async function handleSubmit(e: FormEvent) {
@@ -91,6 +219,8 @@ export function ShopRegisterRequestModal({
       ownerName,
       contact,
       privacyAgreed,
+      images: shopImages.map((item) => item.file),
+      ownershipProofImage: proofImage?.file ?? null,
     };
 
     const errors = validateShopRegisterRequest(payload);
@@ -181,6 +311,11 @@ export function ShopRegisterRequestModal({
       </div>
     );
   }
+
+  const remainingShopPhotoSlots = Math.max(
+    0,
+    MAX_SHOP_REQUEST_IMAGE_COUNT - shopImages.length,
+  );
 
   // 로그인 상태: 매장 등록 요청 폼 모달
   return (
@@ -400,6 +535,167 @@ export function ShopRegisterRequestModal({
               </div>
             </div>
 
+            {/* 매장 사진 (필수, 1~10장) */}
+            <div>
+              <div className="mb-1.5 flex items-center justify-between">
+                <span className="text-xs font-bold text-[var(--vintly-ink-secondary)]">
+                  매장 사진 <span className="text-[var(--vintly-danger)]">*</span>{" "}
+                  <span className="font-medium text-[var(--vintly-ink-muted)]">
+                    (최소 1장 ~ 최대 {MAX_SHOP_REQUEST_IMAGE_COUNT}장)
+                  </span>
+                </span>
+                <span className="text-xs font-extrabold tabular-nums text-[var(--vintly-accent)]">
+                  {shopImages.length} / {MAX_SHOP_REQUEST_IMAGE_COUNT}
+                </span>
+              </div>
+
+              <input
+                ref={shopImagesInputRef}
+                type="file"
+                accept=".jpg,.jpeg,.png,.webp,.gif,image/jpeg,image/png,image/webp,image/gif"
+                multiple
+                onChange={handleShopImagesChange}
+                disabled={submitting || remainingShopPhotoSlots === 0}
+                className="hidden"
+              />
+
+              <button
+                type="button"
+                onClick={() => shopImagesInputRef.current?.click()}
+                disabled={submitting || remainingShopPhotoSlots === 0}
+                className={`flex w-full cursor-pointer items-center justify-center gap-2 rounded-2xl border border-dashed px-4 py-3 text-xs font-bold transition disabled:cursor-not-allowed disabled:opacity-45 ${
+                  fieldErrors.images
+                    ? "border-[var(--vintly-danger)] bg-[#FDF3F2]/60 text-[var(--vintly-danger)]"
+                    : "border-[var(--vintly-border)] bg-[var(--vintly-surface)] text-[var(--vintly-ink)] hover:border-[var(--vintly-accent)] hover:bg-[var(--vintly-accent-tint)]/50"
+                }`}
+              >
+                <ImagePlus className="h-4 w-4 text-[var(--vintly-accent)]" />
+                <span>
+                  {remainingShopPhotoSlots === 0
+                    ? `최대 ${MAX_SHOP_REQUEST_IMAGE_COUNT}장까지 첨부되었습니다`
+                    : `매장 사진 추가하기 (${remainingShopPhotoSlots}장 더 가능)`}
+                </span>
+              </button>
+              <p className="mt-1 text-[11px] text-[var(--vintly-ink-muted)]">
+                매장 외관·내부·상품 사진 등 · JPG/PNG/WebP/GIF · 장당 10MB 이하
+              </p>
+
+              {fieldErrors.images ? (
+                <p className="mt-1 text-xs font-medium text-[var(--vintly-danger)]">
+                  {fieldErrors.images}
+                </p>
+              ) : null}
+
+              {shopImages.length > 0 ? (
+                <div className="mt-2.5 grid grid-cols-4 gap-2 sm:grid-cols-5">
+                  {shopImages.map((item, idx) => (
+                    <div
+                      key={item.id}
+                      className="relative aspect-square overflow-hidden rounded-xl border border-[var(--vintly-border)] bg-[var(--vintly-surface)]"
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={item.previewUrl}
+                        alt={`매장 사진 ${idx + 1}`}
+                        className="h-full w-full object-cover"
+                      />
+                      {idx === 0 ? (
+                        <span className="absolute bottom-1 left-1 rounded-full bg-[var(--vintly-dark-tag)]/85 px-1.5 py-0.5 text-[10px] font-bold text-white">
+                          대표
+                        </span>
+                      ) : null}
+                      <button
+                        type="button"
+                        onClick={() => removeShopImage(item.id)}
+                        aria-label={`매장 사진 ${idx + 1} 삭제`}
+                        disabled={submitting}
+                        className="absolute top-1 right-1 flex h-5 w-5 items-center justify-center rounded-full bg-black/65 text-white transition hover:bg-black/85"
+                      >
+                        <X className="h-3 w-3" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              ) : null}
+            </div>
+
+            {/* 대표 소유 확인 사진 (선택, 1장) */}
+            <div>
+              <div className="mb-1.5 flex items-center justify-between">
+                <span className="text-xs font-bold text-[var(--vintly-ink-secondary)]">
+                  대표 소유 확인 사진{" "}
+                  <span className="font-medium text-[var(--vintly-ink-muted)]">
+                    (선택 · 최대 1장)
+                  </span>
+                </span>
+                <span className="text-xs font-semibold tabular-nums text-[var(--vintly-ink-muted)]">
+                  {proofImage ? "1 / 1" : "0 / 1"}
+                </span>
+              </div>
+
+              <input
+                ref={proofImageInputRef}
+                type="file"
+                accept=".jpg,.jpeg,.png,.webp,.gif,image/jpeg,image/png,image/webp,image/gif"
+                onChange={handleProofImageChange}
+                disabled={submitting}
+                className="hidden"
+              />
+
+              {proofImage ? (
+                <div className="flex items-center gap-3 rounded-2xl border border-[var(--vintly-border)] bg-[var(--vintly-surface)] p-2.5">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={proofImage.previewUrl}
+                    alt="대표 소유 확인 사진 미리보기"
+                    className="h-14 w-14 shrink-0 rounded-xl object-cover"
+                  />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-xs font-bold text-[var(--vintly-ink)]">
+                      {proofImage.file.name}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => proofImageInputRef.current?.click()}
+                      disabled={submitting}
+                      className="mt-1 text-[11px] font-semibold text-[var(--vintly-accent)] hover:underline"
+                    >
+                      다른 사진으로 변경
+                    </button>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={removeProofImage}
+                    aria-label="대표 소유 확인 사진 삭제"
+                    disabled={submitting}
+                    className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white text-[var(--vintly-ink-secondary)] transition hover:text-[var(--vintly-danger)]"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => proofImageInputRef.current?.click()}
+                  disabled={submitting}
+                  className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-2xl border border-dashed border-[var(--vintly-border)] bg-[var(--vintly-surface)] px-4 py-3 text-xs font-bold text-[var(--vintly-ink-secondary)] transition hover:border-[var(--vintly-accent)] hover:bg-[var(--vintly-accent-tint)]/50 hover:text-[var(--vintly-ink)]"
+                >
+                  <ShieldCheck className="h-4 w-4 text-[var(--vintly-accent)]" />
+                  <span>소유 확인 사진 첨부하기 (선택)</span>
+                </button>
+              )}
+              <p className="mt-1 text-[11px] text-[var(--vintly-ink-muted)]">
+                사업자등록증, 명함, 매장 인증 사진 등 대표님 소유 확인에 도움이 되는
+                사진을 첨부해 주세요. (주민등록번호 등 민감정보는 가려주세요)
+              </p>
+
+              {fieldErrors.ownershipProofImage ? (
+                <p className="mt-1 text-xs font-medium text-[var(--vintly-danger)]">
+                  {fieldErrors.ownershipProofImage}
+                </p>
+              ) : null}
+            </div>
+
             {/* 개인정보 수집·이용 동의 */}
             <div
               className={`overflow-hidden rounded-2xl border bg-white transition ${
@@ -454,13 +750,15 @@ export function ShopRegisterRequestModal({
                       <strong className="text-[var(--vintly-ink)]">
                         수집 항목:
                       </strong>{" "}
-                      대표님 이름, 연락처 (및 신청 회원 식별 정보)
+                      대표님 이름, 연락처, (선택) 대표 소유 확인 사진 및 신청 회원
+                      식별 정보
                     </li>
                     <li>
                       <strong className="text-[var(--vintly-ink)]">
                         수집·이용 목적:
                       </strong>{" "}
-                      빈티지 매장 등록 요청 검토, 사실 확인 및 등록 진행 안내 연락
+                      빈티지 매장 등록 요청 검토, 대표 소유·사실 확인 및 등록 진행
+                      안내 연락
                     </li>
                     <li>
                       <strong className="text-[var(--vintly-ink)]">

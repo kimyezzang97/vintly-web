@@ -3,6 +3,7 @@ import {
   isAuthExpired,
   type createApiClient,
 } from "@/lib/api/client";
+import { MAX_IMAGE_COUNT, validateImageFile } from "@/lib/validation/validators";
 import type { ServiceResult } from "@/lib/vintage/vintageService";
 
 type ApiClient = ReturnType<typeof createApiClient>;
@@ -13,6 +14,7 @@ export const MAX_SHOP_INSTAGRAM_LENGTH = 255;
 export const MAX_OWNER_NAME_LENGTH = 50;
 export const MIN_CONTACT_LENGTH = 7;
 export const MAX_CONTACT_LENGTH = 30;
+export const MAX_SHOP_REQUEST_IMAGE_COUNT = MAX_IMAGE_COUNT;
 
 export interface CreateShopRegisterRequestPayload {
   shopName: string;
@@ -21,6 +23,8 @@ export interface CreateShopRegisterRequestPayload {
   ownerName: string;
   contact: string;
   privacyAgreed: boolean;
+  images: File[];
+  ownershipProofImage?: File | null;
 }
 
 export interface ShopRegisterRequestErrors {
@@ -29,6 +33,8 @@ export interface ShopRegisterRequestErrors {
   instagram?: string;
   ownerName?: string;
   contact?: string;
+  images?: string;
+  ownershipProofImage?: string;
   privacyAgreed?: string;
 }
 
@@ -78,6 +84,27 @@ export function validateShopRegisterRequest(
     errors.contact = "올바른 연락처를 입력해 주세요. (예: 010-1234-5678)";
   }
 
+  if (!payload.images || payload.images.length === 0) {
+    errors.images = "매장 사진은 최소 1장 이상 첨부해 주세요.";
+  } else if (payload.images.length > MAX_SHOP_REQUEST_IMAGE_COUNT) {
+    errors.images = `매장 사진은 최대 ${MAX_SHOP_REQUEST_IMAGE_COUNT}장까지 첨부할 수 있습니다.`;
+  } else {
+    for (const file of payload.images) {
+      const fileErr = validateImageFile(file);
+      if (fileErr) {
+        errors.images = `${file.name}: ${fileErr}`;
+        break;
+      }
+    }
+  }
+
+  if (payload.ownershipProofImage) {
+    const proofErr = validateImageFile(payload.ownershipProofImage);
+    if (proofErr) {
+      errors.ownershipProofImage = `${payload.ownershipProofImage.name}: ${proofErr}`;
+    }
+  }
+
   if (!payload.privacyAgreed) {
     errors.privacyAgreed = "개인정보 수집·이용에 동의해 주세요.";
   }
@@ -85,23 +112,38 @@ export function validateShopRegisterRequest(
   return errors;
 }
 
+export function buildCreateShopRegisterRequestFormData(
+  payload: CreateShopRegisterRequestPayload,
+): FormData {
+  const fd = new FormData();
+  fd.append("shopName", payload.shopName.trim());
+  fd.append("address", payload.address.trim());
+  const trimmedInstagram = (payload.instagram ?? "").trim();
+  if (trimmedInstagram) {
+    fd.append("instagram", trimmedInstagram);
+  }
+  fd.append("ownerName", payload.ownerName.trim());
+  fd.append("contact", payload.contact.trim());
+  fd.append("privacyAgreed", String(Boolean(payload.privacyAgreed)));
+
+  for (const file of payload.images) {
+    fd.append("images", file);
+  }
+  if (payload.ownershipProofImage) {
+    fd.append("ownershipProofImage", payload.ownershipProofImage);
+  }
+  return fd;
+}
+
 export async function createShopRegisterRequest(
   client: ApiClient,
   payload: CreateShopRegisterRequestPayload,
 ): Promise<ServiceResult<{ requestId: number }>> {
-  const trimmedInstagram = (payload.instagram ?? "").trim();
-
   try {
+    const formData = buildCreateShopRegisterRequestFormData(payload);
     const res = await client.post<{ requestId: number }>(
       "/api/v1/vintage-requests",
-      {
-        shopName: payload.shopName.trim(),
-        address: payload.address.trim(),
-        instagram: trimmedInstagram || null,
-        ownerName: payload.ownerName.trim(),
-        contact: payload.contact.trim(),
-        privacyAgreed: Boolean(payload.privacyAgreed),
-      },
+      formData,
     );
 
     if (res.ok && res.envelope?.data) {
