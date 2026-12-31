@@ -61,6 +61,32 @@ export function formatFullAddress(
     .join(" ");
 }
 
+/**
+ * 네이버 지도 통합검색 URL을 생성합니다.
+ * 상세주소(도로명·번지·층수)를 함께 결합하면 업체(플레이스) 매칭이 깨지는 경우가 많아
+ * 시/도 + 구/군 + 매장명 조합으로 검색어를 구성합니다.
+ */
+export function buildNaverMapSearchUrl(
+  shop: Pick<VintageShopSummary, "name" | "state" | "district" | "detailAddr">,
+): string {
+  const name = (shop.name ?? "").trim();
+  const regionParts: string[] = [];
+
+  for (const raw of [shop.state, shop.district]) {
+    const part = (raw ?? "").trim();
+    if (!part) continue;
+    if (!regionParts.includes(part)) {
+      regionParts.push(part);
+    }
+  }
+
+  const query = name
+    ? [...regionParts, name].join(" ")
+    : formatFullAddress(shop);
+
+  return `https://map.naver.com/p/search/${encodeURIComponent(query)}`;
+}
+
 export function extractRegionOptions(shops: VintageShopSummary[]): {
   states: string[];
   districtsByState: Record<string, string[]>;
@@ -102,6 +128,15 @@ export function filterShopsByQuery(
     const haystack = `${shop.name} ${formatFullAddress(shop)}`.toLowerCase();
     return haystack.includes(normalized);
   });
+}
+
+export function filterShopsByLiked(
+  shops: VintageShopSummary[],
+  likedShopIds: ReadonlySet<number>,
+  likedOnly: boolean,
+): VintageShopSummary[] {
+  if (!likedOnly) return shops;
+  return shops.filter((shop) => likedShopIds.has(shop.vintageId));
 }
 
 /**
@@ -160,6 +195,33 @@ export async function fetchVintageList(
     return {
       ok: false,
       message: "네트워크 오류로 빈티지 샵 목록을 불러오지 못했습니다.",
+    };
+  }
+}
+
+export async function fetchMyLikedVintageIds(
+  client: ApiClient,
+): Promise<ServiceResult<number[]>> {
+  try {
+    const res = await client.get<number[]>("/api/v1/vintages/likes/me");
+    if (res.ok && Array.isArray(res.envelope?.data)) {
+      return {
+        ok: true,
+        data: res.envelope.data.map(toNumber).filter((id) => id > 0),
+      };
+    }
+    return {
+      ok: false,
+      message: extractErrorMessage(
+        res,
+        "좋아요한 매장 목록을 불러오지 못했습니다.",
+      ),
+      authExpired: isAuthExpired(res),
+    };
+  } catch {
+    return {
+      ok: false,
+      message: "네트워크 오류로 좋아요한 매장 목록을 불러오지 못했습니다.",
     };
   }
 }

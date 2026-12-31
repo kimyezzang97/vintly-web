@@ -1,11 +1,19 @@
 import { describe, expect, it, vi } from "vitest";
 import { createApiClient } from "@/lib/api/client";
-import { buildShopMarkerHtml, escapeHtml } from "@/lib/map/naverMaps";
+import {
+  buildCurrentLocationMarkerHtml,
+  buildShopMarkerHtml,
+  escapeHtml,
+  getGeolocationErrorMessage,
+} from "@/lib/map/naverMaps";
 import { blockMember, createReport } from "@/lib/moderation/moderationService";
 import {
+  buildNaverMapSearchUrl,
   createVintageComment,
   deleteVintageComment,
   extractRegionOptions,
+  fetchMyLikedVintageIds,
+  filterShopsByLiked,
   filterShopsByQuery,
   formatFullAddress,
   groupComments,
@@ -63,6 +71,32 @@ describe("vintage pure helpers", () => {
     expect(formatFullAddress(SAMPLE_SHOPS[2])).toBe("부산광역시 수영구");
   });
 
+  it("builds Naver Map search URL using region and shop name without detailAddr", () => {
+    expect(buildNaverMapSearchUrl(SAMPLE_SHOPS[0])).toBe(
+      `https://map.naver.com/p/search/${encodeURIComponent("서울특별시 마포구 연남 빈티지")}`,
+    );
+    expect(
+      buildNaverMapSearchUrl({
+        name: "세종 빈티지",
+        state: "세종특별자치시",
+        district: "세종특별자치시",
+        detailAddr: "한누리대로 100 2층",
+      }),
+    ).toBe(
+      `https://map.naver.com/p/search/${encodeURIComponent("세종특별자치시 세종 빈티지")}`,
+    );
+    expect(
+      buildNaverMapSearchUrl({
+        name: "  ",
+        state: "서울특별시",
+        district: "마포구",
+        detailAddr: "연남동 12-3",
+      }),
+    ).toBe(
+      `https://map.naver.com/p/search/${encodeURIComponent("서울특별시 마포구 연남동 12-3")}`,
+    );
+  });
+
   it("extracts sorted unique region options", () => {
     const regions = extractRegionOptions(SAMPLE_SHOPS);
     expect(regions.states).toEqual(["부산광역시", "서울특별시"]);
@@ -74,6 +108,15 @@ describe("vintage pure helpers", () => {
     expect(filterShopsByQuery(SAMPLE_SHOPS, "성수")).toHaveLength(1);
     expect(filterShopsByQuery(SAMPLE_SHOPS, "마포구")).toHaveLength(1);
     expect(filterShopsByQuery(SAMPLE_SHOPS, "")).toHaveLength(3);
+  });
+
+  it("filters shops by liked IDs when likedOnly is enabled", () => {
+    const likedIds = new Set([1, 3]);
+    expect(filterShopsByLiked(SAMPLE_SHOPS, likedIds, false)).toHaveLength(3);
+    expect(
+      filterShopsByLiked(SAMPLE_SHOPS, likedIds, true).map((s) => s.vintageId),
+    ).toEqual([1, 3]);
+    expect(filterShopsByLiked(SAMPLE_SHOPS, new Set(), true)).toEqual([]);
   });
 
   it("groups flat comments into roots and replies, preserving orphan replies", () => {
@@ -129,6 +172,17 @@ describe("buildShopMarkerHtml", () => {
     expect(html).not.toContain("<b>테스트샵</b>");
     expect(html).toContain("#6D462B");
   });
+
+  it("renders current location marker HTML and maps geolocation error codes", () => {
+    const markerHtml = buildCurrentLocationMarkerHtml();
+    expect(markerHtml).toContain("#2563EB");
+    expect(markerHtml).toContain("pointer-events:none");
+
+    expect(getGeolocationErrorMessage(1)).toContain("권한");
+    expect(getGeolocationErrorMessage(2)).toContain("가져올 수 없습니다");
+    expect(getGeolocationErrorMessage(3)).toContain("초과");
+    expect(getGeolocationErrorMessage(undefined)).toContain("확인하지 못했습니다");
+  });
 });
 
 describe("vintage & moderation API calls", () => {
@@ -181,6 +235,14 @@ describe("vintage & moderation API calls", () => {
           data: { liked: true, likeCount: 4 },
         });
       }
+      if (url === "/api/v1/vintages/likes/me" && method === "GET") {
+        return jsonResponse({
+          success: true,
+          code: 200,
+          msg: "",
+          data: [3, 1],
+        });
+      }
       if (url === "/api/v1/vintages/1/likes" && method === "DELETE") {
         return jsonResponse({
           success: true,
@@ -220,6 +282,9 @@ describe("vintage & moderation API calls", () => {
 
     const liked = await toggleVintageLike(client, 1, false);
     expect(liked).toEqual({ ok: true, data: { liked: true, likeCount: 4 } });
+
+    const myLikedIds = await fetchMyLikedVintageIds(client);
+    expect(myLikedIds).toEqual({ ok: true, data: [3, 1] });
 
     const unliked = await toggleVintageLike(client, 1, true);
     expect(unliked).toEqual({ ok: true, data: { liked: false, likeCount: 3 } });

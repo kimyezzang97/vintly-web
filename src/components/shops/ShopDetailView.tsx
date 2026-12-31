@@ -29,6 +29,7 @@ import { apiClient, useAuth } from "@/lib/auth/authStore";
 import { formatKoreanDateTime } from "@/lib/format/date";
 import { MAX_COMMENT_LENGTH } from "@/lib/validation/validators";
 import {
+  buildNaverMapSearchUrl,
   createVintageComment,
   deleteVintageComment,
   fetchVintageDetail,
@@ -429,9 +430,7 @@ export function ShopDetailView({ shopId }: ShopDetailViewProps) {
 
   const fullAddress = formatFullAddress(detail);
   const imageUrls = detail.imgList.map((img) => img.imgPath);
-  const naverMapSearchUrl = `https://map.naver.com/p/search/${encodeURIComponent(
-    `${detail.name} ${fullAddress}`.trim(),
-  )}`;
+  const naverMapSearchUrl = buildNaverMapSearchUrl(detail);
 
   return (
     <div className="min-h-screen bg-[var(--vintly-bg)] pb-28">

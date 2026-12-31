@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   ChevronRight,
+  Heart,
   List,
   Map as MapIcon,
   MapPin,
@@ -19,10 +20,12 @@ import {
   PageHeader,
   StitchedDarkCard,
 } from "@/components/ui/VintlyPrimitives";
-import { apiClient } from "@/lib/auth/authStore";
+import { apiClient, useAuth } from "@/lib/auth/authStore";
 import {
   extractRegionOptions,
+  fetchMyLikedVintageIds,
   fetchVintageList,
+  filterShopsByLiked,
   filterShopsByQuery,
   formatFullAddress,
   searchVintagesByLocation,
@@ -103,6 +106,7 @@ function scrollShopItemIntoView(
 
 export function ShopExplorer() {
   const router = useRouter();
+  const { user, ready } = useAuth();
   const desktopListContainerRef = useRef<HTMLDivElement | null>(null);
   const mobileListContainerRef = useRef<HTMLDivElement | null>(null);
   const selectionSourceRef = useRef<"map" | "list" | null>(null);
@@ -112,6 +116,9 @@ export function ShopExplorer() {
   const [selectedState, setSelectedState] = useState("");
   const [selectedDistrict, setSelectedDistrict] = useState("");
   const [query, setQuery] = useState("");
+  const [likedShopIds, setLikedShopIds] = useState<Set<number>>(new Set());
+  const [likedOnly, setLikedOnly] = useState(false);
+  const [likedLoading, setLikedLoading] = useState(false);
   const [selectedShopId, setSelectedShopId] = useState<number | null>(null);
   const [mobileMode, setMobileMode] = useState<"map" | "list">("map");
 
@@ -157,6 +164,29 @@ export function ShopExplorer() {
     void loadShops("", "", true);
   }, [loadShops]);
 
+  const loadLikedShopIds = useCallback(async () => {
+    if (!user) {
+      setLikedShopIds(new Set());
+      setLikedOnly(false);
+      return;
+    }
+
+    setLikedLoading(true);
+    try {
+      const res = await fetchMyLikedVintageIds(apiClient);
+      if (res.ok) {
+        setLikedShopIds(new Set(res.data));
+      }
+    } finally {
+      setLikedLoading(false);
+    }
+  }, [user]);
+
+  useEffect(() => {
+    if (!ready) return;
+    void loadLikedShopIds();
+  }, [loadLikedShopIds, ready]);
+
   const regionOptions = useMemo(
     () => extractRegionOptions(allShops),
     [allShops],
@@ -167,10 +197,10 @@ export function ShopExplorer() {
     [regionOptions, selectedState],
   );
 
-  const visibleShops = useMemo(
-    () => filterShopsByQuery(regionShops, query),
-    [query, regionShops],
-  );
+  const visibleShops = useMemo(() => {
+    const byQuery = filterShopsByQuery(regionShops, query);
+    return filterShopsByLiked(byQuery, likedShopIds, Boolean(user) && likedOnly);
+  }, [likedOnly, likedShopIds, query, regionShops, user]);
 
   const selectedShop = useMemo(() => {
     if (visibleShops.length === 0) return null;
@@ -220,7 +250,14 @@ export function ShopExplorer() {
     }
   }, [activeSelectedShopId, mobileMode]);
 
-  const hasActiveFilter = Boolean(selectedState || selectedDistrict || query.trim());
+  const hasActiveFilter = Boolean(
+    selectedState || selectedDistrict || query.trim() || (user && likedOnly),
+  );
+  const isFetchingFiltered = loading || (Boolean(user) && likedOnly && likedLoading);
+  const emptyMessage =
+    user && likedOnly && !selectedState && !selectedDistrict && !query.trim()
+      ? "좋아요한 빈티지 샵이 아직 없습니다."
+      : "조건에 맞는 빈티지 샵이 없습니다.";
 
   function handleStateChange(nextState: string) {
     setSelectedState(nextState);
@@ -237,11 +274,15 @@ export function ShopExplorer() {
     setSelectedState("");
     setSelectedDistrict("");
     setQuery("");
+    setLikedOnly(false);
     void loadShops("", "");
   }
 
   function handleRefresh() {
     void loadShops(selectedState, selectedDistrict, !selectedState && !selectedDistrict);
+    if (user) {
+      void loadLikedShopIds();
+    }
   }
 
   const filterBar = (
@@ -268,12 +309,12 @@ export function ShopExplorer() {
         ) : null}
       </div>
 
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-1.5">
         <select
           value={selectedState}
           onChange={(e) => handleStateChange(e.target.value)}
           aria-label="시/도 선택"
-          className="h-9 flex-1 rounded-full border border-[var(--vintly-border)] bg-[var(--vintly-surface)] px-3 text-xs font-semibold text-[var(--vintly-ink)] outline-none focus:border-[var(--vintly-accent)] focus:bg-white"
+          className="h-9 min-w-0 flex-1 rounded-full border border-[var(--vintly-border)] bg-[var(--vintly-surface)] px-3 text-xs font-semibold text-[var(--vintly-ink)] outline-none focus:border-[var(--vintly-accent)] focus:bg-white"
         >
           <option value="">시/도 전체</option>
           {regionOptions.states.map((st) => (
@@ -288,7 +329,7 @@ export function ShopExplorer() {
           onChange={(e) => handleDistrictChange(e.target.value)}
           disabled={!selectedState}
           aria-label="구/시 선택"
-          className="h-9 flex-1 rounded-full border border-[var(--vintly-border)] bg-[var(--vintly-surface)] px-3 text-xs font-semibold text-[var(--vintly-ink)] outline-none focus:border-[var(--vintly-accent)] focus:bg-white disabled:opacity-45"
+          className="h-9 min-w-0 flex-1 rounded-full border border-[var(--vintly-border)] bg-[var(--vintly-surface)] px-3 text-xs font-semibold text-[var(--vintly-ink)] outline-none focus:border-[var(--vintly-accent)] focus:bg-white disabled:opacity-45"
         >
           <option value="">구/시 전체</option>
           {availableDistricts.map((dist) => (
@@ -297,6 +338,29 @@ export function ShopExplorer() {
             </option>
           ))}
         </select>
+
+        {ready && user ? (
+          <button
+            type="button"
+            onClick={() => setLikedOnly((prev) => !prev)}
+            aria-pressed={likedOnly}
+            aria-label={likedOnly ? "좋아요 필터 해제" : "좋아요한 매장만 보기"}
+            className={`inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-3 text-xs font-bold transition active:scale-95 ${
+              likedOnly
+                ? "border-[var(--vintly-heart)]/35 bg-[#FDF3F2] text-[var(--vintly-heart)]"
+                : "border-[var(--vintly-border)] bg-[var(--vintly-surface)] text-[var(--vintly-ink-secondary)] hover:bg-[var(--vintly-surface-muted)]"
+            }`}
+          >
+            <Heart
+              className={`h-3.5 w-3.5 ${
+                likedOnly
+                  ? "fill-[var(--vintly-heart)] text-[var(--vintly-heart)]"
+                  : "text-[var(--vintly-ink-secondary)]"
+              }`}
+            />
+            <span>좋아요</span>
+          </button>
+        ) : null}
 
         {hasActiveFilter ? (
           <button
@@ -312,7 +376,7 @@ export function ShopExplorer() {
     </div>
   );
 
-  const shopListContent = loading && visibleShops.length === 0 ? (
+  const shopListContent = isFetchingFiltered && visibleShops.length === 0 ? (
     <div className="space-y-3 py-2">
       {[0, 1, 2, 3].map((idx) => (
         <div
@@ -333,11 +397,12 @@ export function ShopExplorer() {
       </button>
     </div>
   ) : visibleShops.length === 0 ? (
-    <HangerEmptyState message="조건에 맞는 빈티지 샵이 없습니다." />
+    <HangerEmptyState message={emptyMessage} />
   ) : (
     <ul className="space-y-2.5 pb-4">
       {visibleShops.map((shop) => {
         const isSelected = selectedShop?.vintageId === shop.vintageId;
+        const isLiked = Boolean(user) && likedShopIds.has(shop.vintageId);
         const address = formatFullAddress(shop);
 
         if (isSelected) {
@@ -353,8 +418,14 @@ export function ShopExplorer() {
                 <div className="flex items-center gap-3.5 px-1 py-0.5">
                   <ShopThumbnail shop={shop} sizeClass="h-14 w-14" />
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-[15px] font-extrabold text-white">
-                      {shop.name}
+                    <p className="flex items-center gap-1.5 text-[15px] font-extrabold text-white">
+                      <span className="truncate">{shop.name}</span>
+                      {isLiked ? (
+                        <Heart
+                          aria-label="좋아요한 매장"
+                          className="h-3.5 w-3.5 shrink-0 fill-[var(--vintly-heart)] text-[var(--vintly-heart)]"
+                        />
+                      ) : null}
                     </p>
                     <p className="mt-1 flex items-center gap-1 truncate text-xs text-[var(--vintly-dark-muted)]">
                       <MapPin className="h-3.5 w-3.5 shrink-0" />
@@ -380,8 +451,14 @@ export function ShopExplorer() {
               >
                 <ShopThumbnail shop={shop} sizeClass="h-14 w-14" />
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-[15px] font-extrabold text-[var(--vintly-ink)]">
-                    {shop.name}
+                  <p className="flex items-center gap-1.5 text-[15px] font-extrabold text-[var(--vintly-ink)]">
+                    <span className="truncate">{shop.name}</span>
+                    {isLiked ? (
+                      <Heart
+                        aria-label="좋아요한 매장"
+                        className="h-3.5 w-3.5 shrink-0 fill-[var(--vintly-heart)] text-[var(--vintly-heart)]"
+                      />
+                    ) : null}
                   </p>
                   <p className="mt-1 flex items-center gap-1 truncate text-xs text-[var(--vintly-ink-secondary)]">
                     <MapPin className="h-3.5 w-3.5 shrink-0 text-[var(--vintly-accent)]" />
@@ -411,8 +488,13 @@ export function ShopExplorer() {
           <div className="border-b border-[var(--vintly-border)] px-5 pt-5 pb-4">
             <div className="mb-3.5 flex items-end justify-between">
               <div>
-                <p className="text-[11px] font-extrabold tracking-[0.2em] text-[var(--vintly-wordmark)]">
-                  VINTLY MAP
+                <p className="flex items-baseline gap-1.5">
+                  <span className="text-[11px] font-extrabold tracking-[0.2em] text-[var(--vintly-wordmark)]">
+                    VINTLY MAP
+                  </span>
+                  <span className="text-[11px] font-bold tracking-[-0.02em] text-[var(--vintly-ink-muted)]">
+                    빈틀리
+                  </span>
                 </p>
                 <h1 className="mt-0.5 text-2xl font-black tracking-[-0.03em] text-[var(--vintly-ink)]">
                   빈티지 샵
@@ -433,6 +515,9 @@ export function ShopExplorer() {
             className="flex-1 overflow-y-auto px-5 pt-4"
           >
             {shopListContent}
+            <p className="py-4 text-center text-[11px] font-medium text-[var(--vintly-ink-muted)]">
+              빈틀리 (Vintly) · 전국 빈티지 샵 지도 &amp; 커뮤니티
+            </p>
           </div>
         </aside>
 
@@ -508,8 +593,14 @@ export function ShopExplorer() {
                     <div className="flex items-center gap-3.5 px-1 py-0.5">
                       <ShopThumbnail shop={selectedShop} sizeClass="h-14 w-14" />
                       <div className="min-w-0 flex-1">
-                        <p className="truncate text-[16px] font-extrabold text-white">
-                          {selectedShop.name}
+                        <p className="flex items-center gap-1.5 text-[16px] font-extrabold text-white">
+                          <span className="truncate">{selectedShop.name}</span>
+                          {user && likedShopIds.has(selectedShop.vintageId) ? (
+                            <Heart
+                              aria-label="좋아요한 매장"
+                              className="h-3.5 w-3.5 shrink-0 fill-[var(--vintly-heart)] text-[var(--vintly-heart)]"
+                            />
+                          ) : null}
                         </p>
                         <p className="mt-1 flex items-center gap-1 truncate text-xs text-[var(--vintly-dark-muted)]">
                           <MapPin className="h-3.5 w-3.5 shrink-0" />
@@ -525,10 +616,10 @@ export function ShopExplorer() {
                   </StitchedDarkCard>
                 </div>
               </div>
-            ) : !loading && !error ? (
+            ) : !isFetchingFiltered && !error ? (
               <div className="pointer-events-none absolute inset-x-4 bottom-4 z-20">
                 <div className="rounded-2xl bg-white/95 px-4 py-3 text-center text-xs font-semibold text-[var(--vintly-ink-secondary)] shadow">
-                  조건에 맞는 빈티지 샵이 없습니다.
+                  {emptyMessage}
                 </div>
               </div>
             ) : null}

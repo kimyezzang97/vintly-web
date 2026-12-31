@@ -12,6 +12,7 @@ import {
 import { createApiClient } from "@/lib/api/client";
 import {
   loginWithEmail,
+  loginWithKakaoCode,
   logoutSession,
   saveLastLoginEmail,
   type LoginActionResult,
@@ -22,6 +23,7 @@ export interface CurrentUser {
   nickname: string;
   email: string;
   role: string;
+  authProvider?: "LOCAL" | "KAKAO";
 }
 
 interface AuthContextValue {
@@ -29,6 +31,10 @@ interface AuthContextValue {
   accessToken: string | null;
   ready: boolean;
   login: (email: string, password: string) => Promise<LoginActionResult>;
+  loginWithKakao: (
+    code: string,
+    redirectUri: string,
+  ) => Promise<LoginActionResult>;
   setSession: (accessToken: string, user: CurrentUser) => void;
   refreshUser: () => Promise<boolean>;
   logout: () => Promise<void>;
@@ -104,6 +110,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [clearLocalSession, setSession],
   );
 
+  const loginWithKakao = useCallback(
+    async (code: string, redirectUri: string): Promise<LoginActionResult> => {
+      const result = await loginWithKakaoCode(
+        apiClient,
+        setMemoryAccessToken,
+        { code, redirectUri },
+      );
+      if (result.ok) {
+        setSession(result.accessToken, result.user);
+      } else {
+        clearLocalSession();
+      }
+      return result;
+    },
+    [clearLocalSession, setSession],
+  );
+
   const logout = useCallback(async () => {
     await logoutSession(apiClient, clearLocalSession);
   }, [clearLocalSession]);
@@ -145,6 +168,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       accessToken,
       ready,
       login,
+      loginWithKakao,
       setSession,
       refreshUser,
       logout,
@@ -155,6 +179,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       accessToken,
       ready,
       login,
+      loginWithKakao,
       setSession,
       refreshUser,
       logout,

@@ -3,6 +3,7 @@ import {
   buildBoardMetadata,
   buildShopJsonLd,
   buildShopMetadata,
+  buildSiteJsonLd,
   fetchPublicSitemapData,
   normalizeOrigin,
   truncateDescription,
@@ -90,6 +91,18 @@ describe("SEO siteConfig helpers", () => {
       latitude: 37.56,
       longitude: 126.92,
     });
+  });
+
+  it("builds WebSite and Organization JSON-LD prioritizing Korean brand name", () => {
+    const jsonLd = buildSiteJsonLd("https://vintly.co.kr");
+    const graph = jsonLd["@graph"] as Array<Record<string, unknown>>;
+    expect(graph).toHaveLength(2);
+    expect(graph[0]["@type"]).toBe("WebSite");
+    expect(graph[0].name).toBe("빈틀리");
+    expect(graph[0].alternateName).toContain("Vintly");
+    expect(graph[1]["@type"]).toBe("Organization");
+    expect(graph[1].name).toBe("빈틀리");
+    expect(graph[1].logo).toBe("https://vintly.co.kr/icon.png");
   });
 
   it("returns empty arrays gracefully when sitemap backend fails", async () => {

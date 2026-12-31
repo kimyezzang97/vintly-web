@@ -17,6 +17,11 @@ export interface NaverLatLngBounds {
 export interface NaverMapInstance {
   setCenter(coord: NaverLatLng): void;
   panTo(coord: NaverLatLng): void;
+  morph?(
+    coord: NaverLatLng,
+    zoom?: number,
+    transitionOptions?: { duration?: number; easing?: string },
+  ): void;
   setZoom(zoom: number, effect?: boolean): void;
   getZoom(): number;
   fitBounds(
@@ -28,6 +33,7 @@ export interface NaverMapInstance {
 
 export interface NaverMarkerInstance {
   setMap(map: NaverMapInstance | null): void;
+  setPosition(coord: NaverLatLng): void;
   setIcon(icon: { content: string; anchor: NaverPoint }): void;
   setZIndex(zIndex: number): void;
 }
@@ -54,6 +60,7 @@ export interface NaverMapsNamespace {
     map: NaverMapInstance;
     icon: { content: string; anchor: NaverPoint };
     zIndex?: number;
+    clickable?: boolean;
   }) => NaverMarkerInstance;
   Event: {
     addListener: (
@@ -195,4 +202,32 @@ export function buildShopMarkerHtml(
       </div>
     </div>
   `.trim();
+}
+
+/**
+ * 사용자의 현재 위치를 나타내는 원형 도트 마커 HTML.
+ */
+export function buildCurrentLocationMarkerHtml(): string {
+  return `
+    <div style="position:relative;width:32px;height:32px;transform:translate(-50%,-50%);pointer-events:none;user-select:none;">
+      <div style="position:absolute;inset:0;border-radius:9999px;background:rgba(37,99,235,0.2);"></div>
+      <div style="position:absolute;top:50%;left:50%;width:14px;height:14px;transform:translate(-50%,-50%);border-radius:9999px;border:2.5px solid #FFFFFF;background:#2563EB;box-shadow:0 2px 6px rgba(37,99,235,0.45);"></div>
+    </div>
+  `.trim();
+}
+
+/**
+ * GeolocationPositionError 코드에 따른 사용자 안내 메시지를 반환합니다.
+ */
+export function getGeolocationErrorMessage(code?: number): string {
+  switch (code) {
+    case 1:
+      return "위치 권한이 거부되었습니다. 브라우저 설정에서 위치 접근을 허용해 주세요.";
+    case 2:
+      return "현재 위치 정보를 가져올 수 없습니다.";
+    case 3:
+      return "위치 확인 시간이 초과되었습니다. 잠시 후 다시 시도해 주세요.";
+    default:
+      return "현재 위치를 확인하지 못했습니다.";
+  }
 }

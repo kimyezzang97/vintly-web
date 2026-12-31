@@ -42,9 +42,14 @@ export function AppShell({ children }: { children: ReactNode }) {
         <div className="mx-auto grid h-16 max-w-6xl grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-4 px-6">
           <Link
             href="/"
-            className="justify-self-start text-lg font-black tracking-[0.2em] text-[var(--vintly-wordmark)]"
+            className="flex items-baseline gap-1.5 justify-self-start"
           >
-            VINTLY
+            <span className="text-lg font-black tracking-[0.2em] text-[var(--vintly-wordmark)]">
+              VINTLY
+            </span>
+            <span className="text-xs font-bold tracking-[-0.02em] text-[var(--vintly-ink-muted)]">
+              빈틀리
+            </span>
           </Link>
 
           <nav

@@ -1,9 +1,11 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Minus, Plus, RefreshCw } from "lucide-react";
+import { Loader2, LocateFixed, Minus, Plus, RefreshCw } from "lucide-react";
 import {
+  buildCurrentLocationMarkerHtml,
   buildShopMarkerHtml,
+  getGeolocationErrorMessage,
   loadNaverMapsScript,
   subscribeNaverMapAuthFailure,
   type NaverMapInstance,
@@ -13,6 +15,7 @@ import {
 import type { VintageShopSummary } from "@/lib/vintage/types";
 
 const SEOUL_CENTER = { lat: 37.5665, lon: 126.978 };
+const CURRENT_LOCATION_MIN_ZOOM = 15;
 
 interface NaverShopMapProps {
   shops: VintageShopSummary[];
@@ -41,19 +44,31 @@ export function NaverShopMap({
       listener: unknown;
     }>
   >([]);
+  const myLocationMarkerRef = useRef<NaverMarkerInstance | null>(null);
+  const isMountedRef = useRef(true);
   const onSelectShopRef = useRef(onSelectShop);
   const hasFittedInitialRef = useRef(false);
 
   const [mapReady, setMapReady] = useState(false);
   const [mapError, setMapError] = useState<string | null>(null);
+  const [locating, setLocating] = useState(false);
+  const [hasMyLocation, setHasMyLocation] = useState(false);
+  const [locationNotice, setLocationNotice] = useState<string | null>(null);
 
   useEffect(() => {
     onSelectShopRef.current = onSelectShop;
   }, [onSelectShop]);
 
+  useEffect(() => {
+    if (!locationNotice) return;
+    const timer = setTimeout(() => setLocationNotice(null), 3500);
+    return () => clearTimeout(timer);
+  }, [locationNotice]);
+
   // 네이버 지도 SDK 로드 및 Map 인스턴스 초기화
   useEffect(() => {
     let active = true;
+    isMountedRef.current = true;
     const clientId = process.env.NEXT_PUBLIC_NAVER_MAP_CLIENT_ID ?? "";
 
     const unsubscribeAuth = subscribeNaverMapAuthFailure(() => {
@@ -93,6 +108,7 @@ export function NaverShopMap({
 
     return () => {
       active = false;
+      isMountedRef.current = false;
       unsubscribeAuth();
       const maps = naverMapsRef.current;
       markersRef.current.forEach(({ marker, listener }) => {
@@ -102,6 +118,10 @@ export function NaverShopMap({
         marker.setMap(null);
       });
       markersRef.current = [];
+      if (myLocationMarkerRef.current) {
+        myLocationMarkerRef.current.setMap(null);
+        myLocationMarkerRef.current = null;
+      }
       if (mapRef.current) {
         mapRef.current.destroy();
         mapRef.current = null;
@@ -195,6 +215,76 @@ export function NaverShopMap({
     map.setZoom(map.getZoom() + delta, true);
   }
 
+  function handleMoveToMyLocation() {
+    const map = mapRef.current;
+    const maps = naverMapsRef.current;
+    if (!mapReady || !map || !maps || locating) return;
+
+    if (typeof navigator === "undefined" || !navigator.geolocation) {
+      setLocationNotice("이 브라우저에서는 현재 위치 기능을 지원하지 않습니다.");
+      return;
+    }
+
+    setLocating(true);
+    setLocationNotice(null);
+
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        if (!isMountedRef.current) return;
+        setLocating(false);
+
+        const currentMap = mapRef.current;
+        const currentMaps = naverMapsRef.current;
+        if (!currentMap || !currentMaps) return;
+
+        const coord = new currentMaps.LatLng(
+          position.coords.latitude,
+          position.coords.longitude,
+        );
+
+        if (myLocationMarkerRef.current) {
+          myLocationMarkerRef.current.setPosition(coord);
+        } else {
+          myLocationMarkerRef.current = new currentMaps.Marker({
+            position: coord,
+            map: currentMap,
+            zIndex: 150,
+            clickable: false,
+            icon: {
+              content: buildCurrentLocationMarkerHtml(),
+              anchor: new currentMaps.Point(0, 0),
+            },
+          });
+        }
+
+        setHasMyLocation(true);
+        const targetZoom = Math.max(
+          currentMap.getZoom(),
+          CURRENT_LOCATION_MIN_ZOOM,
+        );
+        if (typeof currentMap.morph === "function") {
+          currentMap.morph(coord, targetZoom, {
+            duration: 400,
+            easing: "easeOutCubic",
+          });
+        } else {
+          currentMap.setCenter(coord);
+          currentMap.setZoom(targetZoom, false);
+        }
+      },
+      (err) => {
+        if (!isMountedRef.current) return;
+        setLocating(false);
+        setLocationNotice(getGeolocationErrorMessage(err?.code));
+      },
+      {
+        enableHighAccuracy: true,
+        timeout: 10000,
+        maximumAge: 60000,
+      },
+    );
+  }
+
   return (
     <div className={`relative overflow-hidden bg-[#ECECE8] ${className}`}>
       <div ref={containerRef} className="h-full w-full" />
@@ -204,7 +294,18 @@ export function NaverShopMap({
         핀을 눌러 매장 정보를 확인하세요
       </div>
 
-      {/* 우측 새로고침 / + / - 원형 버튼 (앱 시안4와 1:1) */}
+      {/* 현재 위치 오류/안내 토스트 */}
+      {locationNotice ? (
+        <div
+          role="status"
+          aria-live="polite"
+          className="pointer-events-none absolute top-16 left-4 z-10 max-w-[calc(100%-80px)] rounded-2xl bg-[var(--vintly-dark-tag)]/95 px-3.5 py-2 text-xs font-semibold text-white shadow-md backdrop-blur"
+        >
+          {locationNotice}
+        </div>
+      ) : null}
+
+      {/* 우측 새로고침 / 내 위치 / + / - 원형 버튼 (앱 시안4와 1:1) */}
       <div className="absolute top-4 right-4 z-10 flex flex-col gap-2">
         <button
           type="button"
@@ -216,6 +317,24 @@ export function NaverShopMap({
           <RefreshCw
             className={`h-4 w-4 ${refreshing ? "animate-spin" : ""}`}
           />
+        </button>
+        <button
+          type="button"
+          onClick={handleMoveToMyLocation}
+          disabled={!mapReady || Boolean(mapError) || locating}
+          aria-label="내 현재 위치로 이동"
+          title="내 현재 위치로 이동"
+          className={`flex h-10 w-10 items-center justify-center rounded-full border border-black/5 bg-white/95 shadow-sm transition hover:bg-white active:scale-95 disabled:opacity-50 ${
+            hasMyLocation
+              ? "text-[var(--vintly-accent)]"
+              : "text-[var(--vintly-ink)]"
+          }`}
+        >
+          {locating ? (
+            <Loader2 className="h-4 w-4 animate-spin" />
+          ) : (
+            <LocateFixed className="h-4 w-4" />
+          )}
         </button>
         <div className="flex flex-col overflow-hidden rounded-full border border-black/5 bg-white/95 shadow-sm">
           <button

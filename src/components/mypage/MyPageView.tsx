@@ -61,8 +61,14 @@ export function MyPageView() {
 
   // 회원탈퇴 상태
   const [withdrawPassword, setWithdrawPassword] = useState("");
+  const [withdrawConfirmText, setWithdrawConfirmText] = useState("");
   const [withdrawError, setWithdrawError] = useState<string | null>(null);
   const [withdrawing, setWithdrawing] = useState(false);
+
+  const isKakaoOnly = user?.authProvider === "KAKAO";
+  const displayEmail = user?.email?.endsWith("@vintly.social")
+    ? "카카오 계정"
+    : user?.email ?? "";
 
   useEffect(() => {
     if (!toast) return;
@@ -88,6 +94,7 @@ export function MyPageView() {
 
   function openWithdrawModal() {
     setWithdrawPassword("");
+    setWithdrawConfirmText("");
     setWithdrawError(null);
     setActiveModal("withdraw");
   }
@@ -196,7 +203,12 @@ export function MyPageView() {
     e.preventDefault();
     if (withdrawing) return;
 
-    if (!withdrawPassword) {
+    if (isKakaoOnly) {
+      if (withdrawConfirmText.trim() !== "탈퇴") {
+        setWithdrawError("확인을 위해 '탈퇴'를 정확히 입력해 주세요.");
+        return;
+      }
+    } else if (!withdrawPassword) {
       setWithdrawError("현재 비밀번호를 입력해 주세요.");
       return;
     }
@@ -204,7 +216,10 @@ export function MyPageView() {
     setWithdrawing(true);
     setWithdrawError(null);
     try {
-      const res = await withdrawMyAccount(apiClient, withdrawPassword);
+      const res = await withdrawMyAccount(
+        apiClient,
+        isKakaoOnly ? "" : withdrawPassword,
+      );
       if (res.ok) {
         clearLocalSession();
         setActiveModal(null);
@@ -275,9 +290,16 @@ export function MyPageView() {
                   {(user.nickname || "?").slice(0, 1).toUpperCase()}
                 </div>
                 <div className="min-w-0">
-                  <p className="truncate text-lg font-extrabold">{user.nickname}</p>
+                  <div className="flex items-center gap-2">
+                    <p className="truncate text-lg font-extrabold">{user.nickname}</p>
+                    {isKakaoOnly ? (
+                      <span className="shrink-0 rounded-full bg-[#FEE500] px-2 py-0.5 text-[10px] font-extrabold text-[#191919]">
+                        카카오
+                      </span>
+                    ) : null}
+                  </div>
                   <p className="truncate text-xs text-[var(--vintly-dark-muted)]">
-                    {user.email}
+                    {displayEmail}
                   </p>
                 </div>
               </div>
@@ -300,17 +322,19 @@ export function MyPageView() {
                   </span>
                   <ChevronRight className="h-4 w-4 text-[var(--vintly-ink-muted)]" />
                 </button>
-                <button
-                  type="button"
-                  onClick={openPasswordModal}
-                  className="flex w-full items-center justify-between px-4 py-3.5 text-left text-sm font-bold text-[var(--vintly-ink)] transition hover:bg-[var(--vintly-surface-muted)]/70"
-                >
-                  <span className="flex items-center gap-3">
-                    <KeyRound className="h-4 w-4 text-[var(--vintly-accent)]" />
-                    비밀번호 변경
-                  </span>
-                  <ChevronRight className="h-4 w-4 text-[var(--vintly-ink-muted)]" />
-                </button>
+                {!isKakaoOnly ? (
+                  <button
+                    type="button"
+                    onClick={openPasswordModal}
+                    className="flex w-full items-center justify-between px-4 py-3.5 text-left text-sm font-bold text-[var(--vintly-ink)] transition hover:bg-[var(--vintly-surface-muted)]/70"
+                  >
+                    <span className="flex items-center gap-3">
+                      <KeyRound className="h-4 w-4 text-[var(--vintly-accent)]" />
+                      비밀번호 변경
+                    </span>
+                    <ChevronRight className="h-4 w-4 text-[var(--vintly-ink-muted)]" />
+                  </button>
+                ) : null}
               </div>
             </section>
 
@@ -651,21 +675,37 @@ export function MyPageView() {
             </div>
 
             <p className="mt-2.5 text-xs leading-relaxed text-[var(--vintly-ink-secondary)]">
-              탈퇴하면 계정 정보와 작성한 게시글·댓글·좋아요 기록이 영구적으로 삭제되며 복구할 수 없습니다. 계속하려면 비밀번호를 입력해 주세요.
+              {isKakaoOnly
+                ? "탈퇴하면 계정 정보와 좋아요 기록이 영구적으로 삭제되며 복구할 수 없습니다. 계속하려면 아래에 '탈퇴'를 입력해 주세요."
+                : "탈퇴하면 계정 정보와 작성한 게시글·댓글·좋아요 기록이 영구적으로 삭제되며 복구할 수 없습니다. 계속하려면 비밀번호를 입력해 주세요."}
             </p>
 
             <form onSubmit={handleWithdrawSubmit} className="mt-4 space-y-3">
-              <input
-                type="password"
-                value={withdrawPassword}
-                onChange={(e) => {
-                  setWithdrawPassword(e.target.value);
-                  if (withdrawError) setWithdrawError(null);
-                }}
-                placeholder="현재 비밀번호 입력"
-                aria-label="탈퇴 확인 비밀번호"
-                className="w-full rounded-xl border border-[var(--vintly-border)] px-3.5 py-2.5 text-sm outline-none focus:border-[var(--vintly-danger)]"
-              />
+              {isKakaoOnly ? (
+                <input
+                  type="text"
+                  value={withdrawConfirmText}
+                  onChange={(e) => {
+                    setWithdrawConfirmText(e.target.value);
+                    if (withdrawError) setWithdrawError(null);
+                  }}
+                  placeholder="탈퇴"
+                  aria-label="탈퇴 확인 문구 입력"
+                  className="w-full rounded-xl border border-[var(--vintly-border)] px-3.5 py-2.5 text-sm outline-none focus:border-[var(--vintly-danger)]"
+                />
+              ) : (
+                <input
+                  type="password"
+                  value={withdrawPassword}
+                  onChange={(e) => {
+                    setWithdrawPassword(e.target.value);
+                    if (withdrawError) setWithdrawError(null);
+                  }}
+                  placeholder="현재 비밀번호 입력"
+                  aria-label="탈퇴 확인 비밀번호"
+                  className="w-full rounded-xl border border-[var(--vintly-border)] px-3.5 py-2.5 text-sm outline-none focus:border-[var(--vintly-danger)]"
+                />
+              )}
 
               {withdrawError ? (
                 <p className="text-xs font-medium text-[var(--vintly-danger)]">
