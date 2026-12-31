@@ -1,10 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
 import { createApiClient } from "@/lib/api/client";
 import {
+  buildKakaoAuthorizeUrl,
   checkEmailAvailable,
   checkNicknameAvailable,
+  fetchKakaoConfig,
   joinMember,
   loginWithEmail,
+  loginWithKakaoCode,
   logoutSession,
   sanitizeNextPath,
 } from "@/lib/auth/authService";
@@ -224,5 +227,115 @@ describe("duplicate check & join & logout", () => {
     const clearLocal = vi.fn();
     await logoutSession(client, clearLocal);
     expect(clearLocal).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("kakao OAuth helpers", () => {
+  it("builds Kakao authorize URL with encoded redirectUri and state", () => {
+    const url = buildKakaoAuthorizeUrl({
+      clientId: "kakao-rest-key",
+      redirectUri: "https://vintly.co.kr/auth/kakao/callback",
+      state: "csrf-token-1",
+    });
+
+    expect(url).toContain("https://kauth.kakao.com/oauth/authorize?");
+    expect(url).toContain("response_type=code");
+    expect(url).toContain("client_id=kakao-rest-key");
+    expect(url).toContain(
+      `redirect_uri=${encodeURIComponent("https://vintly.co.kr/auth/kakao/callback")}`,
+    );
+    expect(url).toContain("state=csrf-token-1");
+  });
+
+  it("loads Kakao config and completes loginWithKakaoCode", async () => {
+    let token: string | null = null;
+    const fetchImpl = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url === "/api/v1/auth/kakao/config") {
+        return jsonResponse({
+          success: true,
+          code: 200,
+          msg: "",
+          data: { enabled: true, clientId: "kakao-rest-key" },
+        });
+      }
+      if (url === "/api/v1/auth/kakao/login") {
+        expect(init?.method).toBe("POST");
+        expect(init?.body).toBe(
+          JSON.stringify({
+            code: "auth-code-99",
+            redirectUri: "http://localhost:3000/auth/kakao/callback",
+          }),
+        );
+        return jsonResponse(
+          {
+            success: true,
+            code: 200,
+            msg: "",
+            data: {
+              memberId: 77,
+              nickname: "카카오유저",
+              email: "kakao_123@vintly.social",
+              role: "ROLE_USER",
+              authProvider: "KAKAO",
+              newMember: true,
+            },
+          },
+          { headers: { access: "jwt-kakao-access" } },
+        );
+      }
+      if (url === "/api/v1/members/me") {
+        const headers = new Headers(init?.headers);
+        expect(headers.get("access")).toBe("jwt-kakao-access");
+        return jsonResponse({
+          success: true,
+          code: 200,
+          msg: "",
+          data: {
+            memberId: 77,
+            nickname: "카카오유저",
+            email: "kakao_123@vintly.social",
+            role: "ROLE_USER",
+            authProvider: "KAKAO",
+          },
+        });
+      }
+      throw new Error(`unexpected url: ${url}`);
+    }) as unknown as typeof fetch;
+
+    const client = createApiClient({
+      fetchImpl,
+      getAccessToken: () => token,
+      setAccessToken: (next) => {
+        token = next;
+      },
+    });
+
+    const cfg = await fetchKakaoConfig(client);
+    expect(cfg).toEqual({ enabled: true, clientId: "kakao-rest-key" });
+
+    const loginRes = await loginWithKakaoCode(
+      client,
+      (next) => {
+        token = next;
+      },
+      {
+        code: "auth-code-99",
+        redirectUri: "http://localhost:3000/auth/kakao/callback",
+      },
+    );
+
+    expect(loginRes).toEqual({
+      ok: true,
+      accessToken: "jwt-kakao-access",
+      user: {
+        memberId: 77,
+        nickname: "카카오유저",
+        email: "kakao_123@vintly.social",
+        role: "ROLE_USER",
+        authProvider: "KAKAO",
+      },
+    });
+    expect(token).toBe("jwt-kakao-access");
   });
 });

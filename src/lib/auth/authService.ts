@@ -8,6 +8,12 @@ import type { CurrentUser } from "@/lib/auth/authStore";
 type ApiClient = ReturnType<typeof createApiClient>;
 
 export const LAST_LOGIN_EMAIL_KEY = "vintly_last_login_email";
+export const KAKAO_OAUTH_STATE_KEY = "vintly_kakao_oauth_state";
+
+export interface KakaoAuthConfig {
+  enabled: boolean;
+  clientId: string;
+}
 
 export type DuplicateCheckResult =
   | { status: "available"; message: string }
@@ -240,5 +246,160 @@ export async function logoutSession(
     // 오프라인/서버 오류여도 로컬 세션은 항상 정리
   } finally {
     clearLocalSession();
+  }
+}
+
+export async function fetchKakaoConfig(
+  client: ApiClient,
+): Promise<KakaoAuthConfig> {
+  try {
+    const res = await client.get<KakaoAuthConfig>("/api/v1/auth/kakao/config", {
+      authRetry: false,
+      timeoutMs: 5000,
+    });
+    if (res.ok && res.envelope?.data?.enabled && res.envelope.data.clientId) {
+      return {
+        enabled: true,
+        clientId: res.envelope.data.clientId.trim(),
+      };
+    }
+  } catch {
+    // 설정 조회 실패 시 카카오 버튼만 비노출
+  }
+  return { enabled: false, clientId: "" };
+}
+
+export function buildKakaoAuthorizeUrl(params: {
+  clientId: string;
+  redirectUri: string;
+  state: string;
+}): string {
+  const search = new URLSearchParams({
+    response_type: "code",
+    client_id: params.clientId.trim(),
+    redirect_uri: params.redirectUri.trim(),
+    state: params.state,
+  });
+  return `https://kauth.kakao.com/oauth/authorize?${search.toString()}`;
+}
+
+export function createKakaoOAuthState(nextPath: string): string {
+  const state =
+    typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+      ? crypto.randomUUID()
+      : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+
+  if (typeof window !== "undefined") {
+    try {
+      window.sessionStorage.setItem(
+        KAKAO_OAUTH_STATE_KEY,
+        JSON.stringify({ state, next: sanitizeNextPath(nextPath) }),
+      );
+    } catch {
+      // sessionStorage 차단 환경 무시
+    }
+  }
+  return state;
+}
+
+export function consumeKakaoOAuthState(
+  returnedState: string | null | undefined,
+): { valid: true; nextPath: string } | { valid: false } {
+  if (typeof window === "undefined") {
+    return { valid: false };
+  }
+  try {
+    const raw = window.sessionStorage.getItem(KAKAO_OAUTH_STATE_KEY);
+    window.sessionStorage.removeItem(KAKAO_OAUTH_STATE_KEY);
+    if (!raw || !returnedState) {
+      return { valid: false };
+    }
+    const parsed = JSON.parse(raw) as { state?: string; next?: string };
+    if (!parsed.state || parsed.state !== returnedState) {
+      return { valid: false };
+    }
+    return {
+      valid: true,
+      nextPath: sanitizeNextPath(parsed.next),
+    };
+  } catch {
+    return { valid: false };
+  }
+}
+
+export async function loginWithKakaoCode(
+  client: ApiClient,
+  setAccessToken: ApiClientDeps["setAccessToken"],
+  payload: { code: string; redirectUri: string },
+): Promise<LoginActionResult> {
+  try {
+    const loginRes = await client.post<CurrentUser & { newMember?: boolean }>(
+      "/api/v1/auth/kakao/login",
+      {
+        code: payload.code.trim(),
+        redirectUri: payload.redirectUri.trim(),
+      },
+      { authRetry: false },
+    );
+
+    if (!loginRes.ok) {
+      setAccessToken(null);
+      return {
+        ok: false,
+        message: extractErrorMessage(
+          loginRes,
+          "카카오 로그인에 실패했습니다. 다시 시도해 주세요.",
+        ),
+      };
+    }
+
+    const accessToken = loginRes.headers.get("access")?.trim() ?? "";
+    if (!accessToken) {
+      setAccessToken(null);
+      return {
+        ok: false,
+        message: "서버에서 인증 토큰을 받지 못했습니다. 다시 시도해 주세요.",
+      };
+    }
+
+    setAccessToken(accessToken);
+
+    const meRes = await client.get<CurrentUser>("/api/v1/members/me", {
+      authRetry: false,
+    });
+    if (meRes.ok && meRes.envelope?.data) {
+      return {
+        ok: true,
+        accessToken,
+        user: meRes.envelope.data,
+      };
+    }
+
+    if (loginRes.envelope?.data) {
+      const d = loginRes.envelope.data;
+      return {
+        ok: true,
+        accessToken,
+        user: {
+          memberId: d.memberId,
+          nickname: d.nickname,
+          email: d.email,
+          role: d.role,
+          authProvider: d.authProvider,
+        },
+      };
+    }
+
+    setAccessToken(null);
+    return {
+      ok: false,
+      message: "사용자 정보를 확인하지 못했습니다. 다시 로그인해 주세요.",
+    };
+  } catch {
+    setAccessToken(null);
+    return {
+      ok: false,
+      message: "네트워크 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.",
+    };
   }
 }

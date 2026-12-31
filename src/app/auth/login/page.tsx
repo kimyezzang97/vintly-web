@@ -5,8 +5,14 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Eye, EyeOff, Lock, Mail } from "lucide-react";
 import { Suspense, useEffect, useState, type FormEvent } from "react";
 import { LegalLinks } from "@/components/legal/LegalLinks";
-import { useAuth } from "@/lib/auth/authStore";
-import { loadLastLoginEmail, sanitizeNextPath } from "@/lib/auth/authService";
+import { apiClient, useAuth } from "@/lib/auth/authStore";
+import {
+  buildKakaoAuthorizeUrl,
+  createKakaoOAuthState,
+  fetchKakaoConfig,
+  loadLastLoginEmail,
+  sanitizeNextPath,
+} from "@/lib/auth/authService";
 import { MAX_EMAIL_LENGTH, validateEmail } from "@/lib/validation/validators";
 
 function LoginForm() {
@@ -24,6 +30,20 @@ function LoginForm() {
   const [passwordError, setPasswordError] = useState<string | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [kakaoClientId, setKakaoClientId] = useState<string | null>(null);
+  const [kakaoStarting, setKakaoStarting] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    fetchKakaoConfig(apiClient).then((cfg) => {
+      if (active && cfg.enabled && cfg.clientId) {
+        setKakaoClientId(cfg.clientId);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (emailFromQuery) {
@@ -68,6 +88,19 @@ function LoginForm() {
     } finally {
       setSubmitting(false);
     }
+  }
+
+  function handleKakaoLogin() {
+    if (!kakaoClientId || kakaoStarting || submitting) return;
+    setKakaoStarting(true);
+    const redirectUri = `${window.location.origin}/auth/kakao/callback`;
+    const state = createKakaoOAuthState(nextPath);
+    const authorizeUrl = buildKakaoAuthorizeUrl({
+      clientId: kakaoClientId,
+      redirectUri,
+      state,
+    });
+    window.location.assign(authorizeUrl);
   }
 
   return (
@@ -197,6 +230,36 @@ function LoginForm() {
             </Link>
           </div>
         </form>
+
+        {kakaoClientId ? (
+          <div className="mt-5">
+            <div className="relative flex items-center justify-center">
+              <div className="h-px w-full bg-[var(--vintly-border)]" />
+              <span className="shrink-0 bg-[var(--vintly-bg)] px-3 text-xs font-medium text-[var(--vintly-ink-muted)]">
+                간편 로그인
+              </span>
+              <div className="h-px w-full bg-[var(--vintly-border)]" />
+            </div>
+
+            <button
+              type="button"
+              onClick={handleKakaoLogin}
+              disabled={kakaoStarting || submitting}
+              className="mt-4 flex h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#FEE500] text-sm font-bold text-[#191919] transition hover:brightness-97 active:scale-[0.99] disabled:opacity-60"
+            >
+              <svg
+                viewBox="0 0 24 24"
+                aria-hidden="true"
+                className="h-[18px] w-[18px] fill-[#191919]"
+              >
+                <path d="M12 3C6.477 3 2 6.463 2 10.735c0 2.747 1.823 5.158 4.573 6.528l-1.168 4.294a.42.42 0 0 0 .642.456l4.985-3.314c.318.03.64.046.968.046 5.523 0 10-3.463 10-7.735C22 6.463 17.523 3 12 3z" />
+              </svg>
+              <span>
+                {kakaoStarting ? "카카오로 이동 중..." : "카카오로 시작하기"}
+              </span>
+            </button>
+          </div>
+        ) : null}
 
         <div className="mt-5 flex flex-col items-center gap-3">
           <Link
