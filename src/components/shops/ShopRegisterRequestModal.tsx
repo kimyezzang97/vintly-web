@@ -29,6 +29,7 @@ import {
   MAX_CONTACT_LENGTH,
   MAX_OWNER_NAME_LENGTH,
   MAX_SHOP_ADDRESS_LENGTH,
+  MAX_SHOP_GENRE_COUNT,
   MAX_SHOP_INSTAGRAM_LENGTH,
   MAX_SHOP_NAME_LENGTH,
   MAX_SHOP_REQUEST_IMAGE_COUNT,
@@ -147,10 +148,16 @@ export function ShopRegisterRequestModal({
       if (next.has(genreId)) {
         next.delete(genreId);
       } else {
+        if (next.size >= MAX_SHOP_GENRE_COUNT) {
+          return prev;
+        }
         next.add(genreId);
       }
       return next;
     });
+    if (fieldErrors.genreIds) {
+      setFieldErrors((prev) => ({ ...prev, genreIds: undefined }));
+    }
   }
 
   function handleClose() {
@@ -505,21 +512,25 @@ export function ShopRegisterRequestModal({
               )}
             </div>
 
-            {/* 매장 장르 (선택, 다중 선택) */}
+            {/* 매장 장르 (선택, 최대 3개) */}
             {availableGenres.length > 0 ? (
               <div>
                 <div className="mb-1.5 flex items-center justify-between">
                   <span className="text-xs font-bold text-[var(--vintly-ink-secondary)]">
                     매장 장르{" "}
                     <span className="font-medium text-[var(--vintly-ink-muted)]">
-                      (선택 · 다중 선택 가능)
+                      (선택 · 최대 {MAX_SHOP_GENRE_COUNT}개)
                     </span>
                   </span>
-                  {selectedGenreIds.size > 0 ? (
-                    <span className="text-xs font-extrabold tabular-nums text-[var(--vintly-accent)]">
-                      {selectedGenreIds.size}개 선택
-                    </span>
-                  ) : null}
+                  <span
+                    className={`text-xs font-extrabold tabular-nums ${
+                      selectedGenreIds.size > 0
+                        ? "text-[var(--vintly-accent)]"
+                        : "text-[var(--vintly-ink-muted)]"
+                    }`}
+                  >
+                    {selectedGenreIds.size} / {MAX_SHOP_GENRE_COUNT}
+                  </span>
                 </div>
                 <div
                   role="group"
@@ -528,14 +539,17 @@ export function ShopRegisterRequestModal({
                 >
                   {availableGenres.map((genre) => {
                     const selected = selectedGenreIds.has(genre.genreId);
+                    const disabledByLimit =
+                      !selected &&
+                      selectedGenreIds.size >= MAX_SHOP_GENRE_COUNT;
                     return (
                       <button
                         key={genre.genreId}
                         type="button"
                         onClick={() => toggleGenre(genre.genreId)}
-                        disabled={submitting}
+                        disabled={submitting || disabledByLimit}
                         aria-pressed={selected}
-                        className={`cursor-pointer rounded-full border px-3 py-1.5 text-xs font-bold transition active:scale-95 disabled:opacity-50 ${
+                        className={`cursor-pointer rounded-full border px-3 py-1.5 text-xs font-bold transition active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 ${
                           selected
                             ? "border-[var(--vintly-accent)] bg-[var(--vintly-accent)] text-white"
                             : "border-[var(--vintly-border)] bg-[var(--vintly-surface)] text-[var(--vintly-ink-secondary)] hover:bg-[var(--vintly-surface-muted)]"
@@ -546,6 +560,16 @@ export function ShopRegisterRequestModal({
                     );
                   })}
                 </div>
+                {fieldErrors.genreIds ? (
+                  <p className="mt-1 text-xs font-medium text-[var(--vintly-danger)]">
+                    {fieldErrors.genreIds}
+                  </p>
+                ) : selectedGenreIds.size >= MAX_SHOP_GENRE_COUNT ? (
+                  <p className="mt-1 text-[11px] text-[var(--vintly-ink-muted)]">
+                    최대 {MAX_SHOP_GENRE_COUNT}개까지 선택할 수 있습니다. 다른 장르를
+                    선택하려면 기존 선택을 해제해 주세요.
+                  </p>
+                ) : null}
               </div>
             ) : null}
 

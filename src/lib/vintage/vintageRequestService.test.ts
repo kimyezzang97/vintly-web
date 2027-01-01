@@ -75,6 +75,28 @@ describe("validateShopRegisterRequest", () => {
       images: eleven,
     });
     expect(overLimit.images).toContain("최대 10장");
+
+    const overGenres = validateShopRegisterRequest({
+      shopName: "라이저버브",
+      address: "서울 마포구",
+      ownerName: "홍길동",
+      contact: "010-1234-5678",
+      privacyAgreed: true,
+      images: [makeFile("shop1.jpg")],
+      genreIds: [1, 2, 3, 4],
+    });
+    expect(overGenres.genreIds).toContain("최대 3개");
+
+    const validThreeGenres = validateShopRegisterRequest({
+      shopName: "라이저버브",
+      address: "서울 마포구",
+      ownerName: "홍길동",
+      contact: "010-1234-5678",
+      privacyAgreed: true,
+      images: [makeFile("shop1.jpg")],
+      genreIds: [1, 2, 3, 1],
+    });
+    expect(validThreeGenres).toEqual({});
   });
 });
 

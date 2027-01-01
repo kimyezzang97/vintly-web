@@ -15,6 +15,7 @@ export const MAX_OWNER_NAME_LENGTH = 50;
 export const MIN_CONTACT_LENGTH = 7;
 export const MAX_CONTACT_LENGTH = 30;
 export const MAX_SHOP_REQUEST_IMAGE_COUNT = MAX_IMAGE_COUNT;
+export const MAX_SHOP_GENRE_COUNT = 3;
 
 export interface CreateShopRegisterRequestPayload {
   shopName: string;
@@ -32,6 +33,7 @@ export interface ShopRegisterRequestErrors {
   shopName?: string;
   address?: string;
   instagram?: string;
+  genreIds?: string;
   ownerName?: string;
   contact?: string;
   images?: string;
@@ -63,6 +65,15 @@ export function validateShopRegisterRequest(
   const instagram = (payload.instagram ?? "").trim();
   if (instagram.length > MAX_SHOP_INSTAGRAM_LENGTH) {
     errors.instagram = `인스타그램 정보는 ${MAX_SHOP_INSTAGRAM_LENGTH}자 이하로 입력해 주세요.`;
+  }
+
+  if (Array.isArray(payload.genreIds) && payload.genreIds.length > 0) {
+    const uniqueGenreIds = new Set(
+      payload.genreIds.filter((id) => Number.isInteger(id) && id > 0),
+    );
+    if (uniqueGenreIds.size > MAX_SHOP_GENRE_COUNT) {
+      errors.genreIds = `장르는 최대 ${MAX_SHOP_GENRE_COUNT}개까지 선택할 수 있습니다.`;
+    }
   }
 
   const ownerName = payload.ownerName.trim();
