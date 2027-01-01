@@ -12,6 +12,8 @@ import {
   Flag,
   ImagePlus,
   KeyRound,
+  Lock,
+  MessageSquareText,
   ShieldBan,
   ShieldCheck,
   Trash2,
@@ -48,7 +50,13 @@ import {
   validatePassword,
 } from "@/lib/validation/validators";
 
-type ActiveModal = "profileImage" | "nickname" | "password" | "withdraw" | null;
+type ActiveModal =
+  | "profileImage"
+  | "nickname"
+  | "password"
+  | "withdraw"
+  | "inquiryLogin"
+  | null;
 
 export function MyPageView() {
   const router = useRouter();
@@ -356,6 +364,40 @@ export function MyPageView() {
     }
   }
 
+  const supportCard = (
+    <section>
+      <h2 className="mb-2 px-1 text-xs font-extrabold tracking-wide text-[var(--vintly-ink-muted)]">
+        고객 지원
+      </h2>
+      <div className="overflow-hidden rounded-[22px] bg-[var(--vintly-surface)] divide-y divide-[var(--vintly-border)]/70">
+        {user ? (
+          <Link
+            href="/mypage/inquiries"
+            className="flex items-center justify-between px-4 py-3.5 text-sm font-bold text-[var(--vintly-ink)] transition hover:bg-[var(--vintly-surface-muted)]/70"
+          >
+            <span className="flex items-center gap-3">
+              <MessageSquareText className="h-4 w-4 text-[var(--vintly-accent)]" />
+              요청 · 문의하기
+            </span>
+            <ChevronRight className="h-4 w-4 text-[var(--vintly-ink-muted)]" />
+          </Link>
+        ) : (
+          <button
+            type="button"
+            onClick={() => setActiveModal("inquiryLogin")}
+            className="flex w-full cursor-pointer items-center justify-between px-4 py-3.5 text-left text-sm font-bold text-[var(--vintly-ink)] transition hover:bg-[var(--vintly-surface-muted)]/70"
+          >
+            <span className="flex items-center gap-3">
+              <MessageSquareText className="h-4 w-4 text-[var(--vintly-accent)]" />
+              요청 · 문의하기
+            </span>
+            <ChevronRight className="h-4 w-4 text-[var(--vintly-ink-muted)]" />
+          </button>
+        )}
+      </div>
+    </section>
+  );
+
   const legalCard = (
     <section>
       <h2 className="mb-2 px-1 text-xs font-extrabold tracking-wide text-[var(--vintly-ink-muted)]">
@@ -511,7 +553,10 @@ export function MyPageView() {
               </div>
             </section>
 
-            {/* 그룹 3: 약관 및 정책 */}
+            {/* 그룹 3: 고객 지원 */}
+            {supportCard}
+
+            {/* 그룹 4: 약관 및 정책 */}
             {legalCard}
 
             {/* 하단 로그아웃 | 회원탈퇴 */}
@@ -560,10 +605,65 @@ export function MyPageView() {
               </div>
             </StitchedDarkCard>
 
+            {supportCard}
+
             {legalCard}
           </>
         )}
       </div>
+
+      {/* 비로그인 요청·문의 로그인 안내 모달 */}
+      {activeModal === "inquiryLogin" ? (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 px-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="inquiry-login-modal-title"
+        >
+          <div className="w-full max-w-sm rounded-3xl bg-white p-6 shadow-xl">
+            <div className="flex items-start justify-between gap-2">
+              <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[var(--vintly-accent-tint)] text-[var(--vintly-accent)]">
+                <Lock className="h-5 w-5" />
+              </div>
+              <button
+                type="button"
+                onClick={() => setActiveModal(null)}
+                aria-label="닫기"
+                className="rounded-full p-1.5 text-[var(--vintly-ink-muted)] transition hover:bg-[var(--vintly-surface)] hover:text-[var(--vintly-ink)]"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <h2
+              id="inquiry-login-modal-title"
+              className="mt-4 text-lg font-extrabold text-[var(--vintly-ink)]"
+            >
+              로그인이 필요합니다
+            </h2>
+            <p className="mt-2 text-sm leading-relaxed text-[var(--vintly-ink-secondary)]">
+              요청 · 문의하기 및 답변 확인은 로그인한 회원만 이용할 수 있습니다.
+            </p>
+
+            <div className="mt-6 flex gap-2">
+              <button
+                type="button"
+                onClick={() => setActiveModal(null)}
+                className="flex-1 rounded-xl border border-[var(--vintly-border)] py-2.5 text-sm font-bold text-[var(--vintly-ink-secondary)] transition hover:bg-[var(--vintly-surface)]"
+              >
+                닫기
+              </button>
+              <Link
+                href="/auth/login?next=%2Fmypage%2Finquiries"
+                onClick={() => setActiveModal(null)}
+                className="flex flex-1 items-center justify-center rounded-xl bg-[var(--vintly-dark-tag)] py-2.5 text-sm font-bold text-white transition hover:opacity-90"
+              >
+                로그인하기
+              </Link>
+            </div>
+          </div>
+        </div>
+      ) : null}
 
       {/* 프로필 사진 변경 모달 */}
       {activeModal === "profileImage" && user ? (
