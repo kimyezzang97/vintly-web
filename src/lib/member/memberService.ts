@@ -6,8 +6,14 @@ import {
 
 type ApiClient = ReturnType<typeof createApiClient>;
 
+export const MAX_BIO_LENGTH = 150;
+
 export type MemberActionResult =
   | { ok: true; message: string }
+  | { ok: false; message: string; authExpired?: boolean };
+
+export type BioActionResult =
+  | { ok: true; bio: string | null; message: string }
   | { ok: false; message: string; authExpired?: boolean };
 
 export type ProfileImageActionResult =
@@ -69,6 +75,35 @@ export async function deleteMyProfileImage(
     return {
       ok: false,
       message: "네트워크 오류로 프로필 사진 삭제에 실패했습니다.",
+    };
+  }
+}
+
+export async function updateMyBio(
+  client: ApiClient,
+  bio: string,
+): Promise<BioActionResult> {
+  try {
+    const res = await client.patch<{ bio: string | null }>(
+      "/api/v1/members/me/bio",
+      { bio: bio.trim() },
+    );
+    if (res.ok) {
+      return {
+        ok: true,
+        bio: res.envelope?.data?.bio ?? null,
+        message: res.envelope?.msg?.trim() || "한 줄 소개가 저장되었습니다.",
+      };
+    }
+    return {
+      ok: false,
+      message: extractErrorMessage(res, "한 줄 소개 저장에 실패했습니다."),
+      authExpired: isAuthExpired(res),
+    };
+  } catch {
+    return {
+      ok: false,
+      message: "네트워크 오류로 한 줄 소개 저장에 실패했습니다.",
     };
   }
 }

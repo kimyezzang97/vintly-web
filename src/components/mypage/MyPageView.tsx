@@ -37,6 +37,8 @@ import {
 } from "@/lib/legal/legalLinks";
 import {
   deleteMyProfileImage,
+  MAX_BIO_LENGTH,
+  updateMyBio,
   updateMyNickname,
   updateMyPassword,
   updateMyProfileImage,
@@ -52,6 +54,7 @@ import {
 
 type ActiveModal =
   | "profileImage"
+  | "bio"
   | "nickname"
   | "password"
   | "withdraw"
@@ -78,6 +81,11 @@ export function MyPageView() {
     null,
   );
   const [savingProfileImage, setSavingProfileImage] = useState(false);
+
+  // 한 줄 소개 변경 상태
+  const [nextBio, setNextBio] = useState("");
+  const [bioError, setBioError] = useState<string | null>(null);
+  const [savingBio, setSavingBio] = useState(false);
 
   // 닉네임 변경 상태
   const [nextNickname, setNextNickname] = useState("");
@@ -203,6 +211,12 @@ export function MyPageView() {
     }
   }
 
+  function openBioModal() {
+    setNextBio(user?.bio ?? "");
+    setBioError(null);
+    setActiveModal("bio");
+  }
+
   function openNicknameModal() {
     setNextNickname(user?.nickname ?? "");
     setNicknameError(null);
@@ -234,6 +248,34 @@ export function MyPageView() {
       router.push("/");
     } finally {
       setLoggingOut(false);
+    }
+  }
+
+  async function handleBioSubmit(e: FormEvent) {
+    e.preventDefault();
+    if (savingBio) return;
+    const trimmed = nextBio.trim();
+    if (trimmed.length > MAX_BIO_LENGTH) {
+      setBioError(`한 줄 소개는 ${MAX_BIO_LENGTH}자 이하로 입력해 주세요.`);
+      return;
+    }
+    setSavingBio(true);
+    setBioError(null);
+    try {
+      const res = await updateMyBio(apiClient, trimmed);
+      if (res.ok) {
+        await refreshUser();
+        setActiveModal(null);
+        setToast(res.message);
+        return;
+      }
+      if (res.authExpired) {
+        router.replace("/auth/login?next=%2Fmypage");
+        return;
+      }
+      setBioError(res.message);
+    } finally {
+      setSavingBio(false);
     }
   }
 
@@ -464,7 +506,7 @@ export function MyPageView() {
                     <Camera className="h-3 w-3" />
                   </span>
                 </button>
-                <div className="min-w-0">
+                <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2">
                     <p className="truncate text-lg font-extrabold">{user.nickname}</p>
                     {isKakaoOnly ? (
@@ -476,7 +518,18 @@ export function MyPageView() {
                   <p className="truncate text-xs text-[var(--vintly-dark-muted)]">
                     {displayEmail}
                   </p>
+                  {user.bio ? (
+                    <p className="mt-1 line-clamp-2 text-xs text-white/80">
+                      {user.bio}
+                    </p>
+                  ) : null}
                 </div>
+                <Link
+                  href={`/users/${user.memberId}`}
+                  className="shrink-0 rounded-full bg-white/15 px-3 py-1.5 text-[11px] font-bold text-white transition hover:bg-white/25"
+                >
+                  내 피드
+                </Link>
               </div>
             </StitchedDarkCard>
 
@@ -494,6 +547,17 @@ export function MyPageView() {
                   <span className="flex items-center gap-3">
                     <Camera className="h-4 w-4 text-[var(--vintly-accent)]" />
                     프로필 사진 변경
+                  </span>
+                  <ChevronRight className="h-4 w-4 text-[var(--vintly-ink-muted)]" />
+                </button>
+                <button
+                  type="button"
+                  onClick={openBioModal}
+                  className="flex w-full items-center justify-between px-4 py-3.5 text-left text-sm font-bold text-[var(--vintly-ink)] transition hover:bg-[var(--vintly-surface-muted)]/70"
+                >
+                  <span className="flex items-center gap-3">
+                    <FileText className="h-4 w-4 text-[var(--vintly-accent)]" />
+                    한 줄 소개 변경
                   </span>
                   <ChevronRight className="h-4 w-4 text-[var(--vintly-ink-muted)]" />
                 </button>
@@ -661,6 +725,76 @@ export function MyPageView() {
                 로그인하기
               </Link>
             </div>
+          </div>
+        </div>
+      ) : null}
+
+      {/* 한 줄 소개 변경 모달 */}
+      {activeModal === "bio" && user ? (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 px-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="bio-modal-title"
+        >
+          <div className="w-full max-w-sm rounded-3xl bg-white p-6 shadow-xl">
+            <div className="flex items-center justify-between">
+              <h2
+                id="bio-modal-title"
+                className="text-lg font-extrabold text-[var(--vintly-ink)]"
+              >
+                한 줄 소개
+              </h2>
+              <button
+                type="button"
+                onClick={() => !savingBio && setActiveModal(null)}
+                aria-label="닫기"
+                className="rounded-full p-1 text-[var(--vintly-ink-muted)] hover:bg-[var(--vintly-surface)]"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <p className="mt-1 text-xs text-[var(--vintly-ink-secondary)]">
+              피드 프로필에 표시되는 소개 문구입니다. 비워두고 저장하면 삭제됩니다.
+            </p>
+            <form onSubmit={handleBioSubmit} className="mt-4 space-y-3">
+              <div>
+                <textarea
+                  rows={3}
+                  maxLength={MAX_BIO_LENGTH}
+                  value={nextBio}
+                  onChange={(e) => setNextBio(e.target.value)}
+                  disabled={savingBio}
+                  placeholder="예: 아메카지와 워크웨어를 좋아하는 서울 빈티지 러버"
+                  className="w-full resize-none rounded-xl border border-[var(--vintly-border)] bg-[var(--vintly-surface)] px-3.5 py-2.5 text-sm text-[var(--vintly-ink)] outline-none focus:border-[var(--vintly-accent)] focus:bg-white"
+                />
+                <p className="mt-1 text-right text-[11px] font-semibold tabular-nums text-[var(--vintly-ink-muted)]">
+                  {nextBio.length} / {MAX_BIO_LENGTH}
+                </p>
+              </div>
+              {bioError ? (
+                <p className="text-xs font-medium text-[var(--vintly-danger)]">
+                  {bioError}
+                </p>
+              ) : null}
+              <div className="flex gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setActiveModal(null)}
+                  disabled={savingBio}
+                  className="flex-1 rounded-xl border border-[var(--vintly-border)] py-2.5 text-sm font-bold text-[var(--vintly-ink-secondary)]"
+                >
+                  취소
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingBio}
+                  className="flex-1 rounded-xl bg-[var(--vintly-dark-tag)] py-2.5 text-sm font-bold text-white disabled:opacity-45"
+                >
+                  {savingBio ? "저장 중..." : "저장"}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       ) : null}
