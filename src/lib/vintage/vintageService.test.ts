@@ -12,8 +12,10 @@ import {
   createVintageComment,
   deleteVintageComment,
   extractRegionOptions,
+  fetchGenreList,
   fetchMyLikedVintageIds,
   fetchVintageDetail,
+  filterShopsByGenres,
   filterShopsByLiked,
   filterShopsByQuery,
   formatFullAddress,
@@ -42,6 +44,10 @@ const SAMPLE_SHOPS: VintageShopSummary[] = [
     lat: 37.56,
     lon: 126.92,
     thumbnailPath: "https://vintly.co.kr/images/vintage/1.jpg",
+    genres: [
+      { genreId: 1, name: "아메카지", sortOrder: 1 },
+      { genreId: 2, name: "워크웨어", sortOrder: 2 },
+    ],
   },
   {
     vintageId: 2,
@@ -52,6 +58,7 @@ const SAMPLE_SHOPS: VintageShopSummary[] = [
     lat: 37.54,
     lon: 127.05,
     thumbnailPath: null,
+    genres: [{ genreId: 6, name: "디자이너", sortOrder: 6 }],
   },
   {
     vintageId: 3,
@@ -62,6 +69,7 @@ const SAMPLE_SHOPS: VintageShopSummary[] = [
     lat: 35.15,
     lon: 129.11,
     thumbnailPath: null,
+    genres: [],
   },
 ];
 
@@ -172,6 +180,17 @@ describe("vintage pure helpers", () => {
       filterShopsByLiked(SAMPLE_SHOPS, likedIds, true).map((s) => s.vintageId),
     ).toEqual([1, 3]);
     expect(filterShopsByLiked(SAMPLE_SHOPS, new Set(), true)).toEqual([]);
+  });
+
+  it("filters shops by selected genre IDs (OR matching across selected genres)", () => {
+    expect(filterShopsByGenres(SAMPLE_SHOPS, new Set())).toHaveLength(3);
+    expect(
+      filterShopsByGenres(SAMPLE_SHOPS, new Set([1])).map((s) => s.vintageId),
+    ).toEqual([1]);
+    expect(
+      filterShopsByGenres(SAMPLE_SHOPS, new Set([2, 6])).map((s) => s.vintageId),
+    ).toEqual([1, 2]);
+    expect(filterShopsByGenres(SAMPLE_SHOPS, new Set([99]))).toEqual([]);
   });
 
   it("groups flat comments into roots and replies, preserving orphan replies", () => {
@@ -424,5 +443,37 @@ describe("vintage & moderation API calls", () => {
 
     const withoutInsta = await fetchVintageDetail(client, 2);
     expect(withoutInsta.ok && withoutInsta.data.instagram).toBeNull();
+    expect(withoutInsta.ok && withoutInsta.data.genres).toEqual([]);
+  });
+
+  it("fetches and normalizes genre list from /api/v1/genres", async () => {
+    const fetchImpl = vi.fn(async (input: RequestInfo | URL) => {
+      expect(String(input)).toBe("/api/v1/genres");
+      return jsonResponse({
+        success: true,
+        code: 200,
+        msg: "",
+        data: [
+          { genreId: 1, name: " 아메카지 ", sortOrder: 1 },
+          { genreId: 5, name: "스트리트", sortOrder: 5 },
+          { genreId: 0, name: "무효", sortOrder: 99 },
+        ],
+      });
+    }) as unknown as typeof fetch;
+
+    const client = createApiClient({
+      fetchImpl,
+      getAccessToken: () => null,
+      setAccessToken: () => {},
+    });
+
+    const result = await fetchGenreList(client);
+    expect(result).toEqual({
+      ok: true,
+      data: [
+        { genreId: 1, name: "아메카지", sortOrder: 1 },
+        { genreId: 5, name: "스트리트", sortOrder: 5 },
+      ],
+    });
   });
 });

@@ -1,3 +1,9 @@
+export interface VintageGenre {
+  genreId: number;
+  name: string;
+  sortOrder: number;
+}
+
 export interface VintageShopSummary {
   vintageId: number;
   name: string;
@@ -8,6 +14,7 @@ export interface VintageShopSummary {
   lon: number;
   thumbnailPath: string | null;
   instagram?: string | null;
+  genres?: VintageGenre[];
 }
 
 export interface VintageShopImage {
@@ -35,6 +42,7 @@ export interface VintageShopDetail {
   lat: number;
   lon: number;
   instagram?: string | null;
+  genres?: VintageGenre[];
   imgList: VintageShopImage[];
   likeCount: number;
   liked: boolean;

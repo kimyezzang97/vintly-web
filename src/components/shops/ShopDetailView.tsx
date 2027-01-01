@@ -502,6 +502,19 @@ export function ShopDetailView({ shopId }: ShopDetailViewProps) {
             </button>
           </div>
 
+          {detail.genres && detail.genres.length > 0 ? (
+            <div className="mt-3 flex flex-wrap items-center gap-1.5" aria-label="매장 장르">
+              {detail.genres.map((genre) => (
+                <span
+                  key={genre.genreId}
+                  className="rounded-full bg-[var(--vintly-accent-tint)] px-2.5 py-1 text-xs font-bold text-[var(--vintly-accent)]"
+                >
+                  {genre.name}
+                </span>
+              ))}
+            </div>
+          ) : null}
+
           <div className="mt-3.5 flex items-start gap-2 text-sm text-[var(--vintly-ink-secondary)]">
             <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-[var(--vintly-accent)]" />
             <span className="leading-relaxed">{fullAddress}</span>

@@ -25,6 +25,7 @@ export interface CreateShopRegisterRequestPayload {
   privacyAgreed: boolean;
   images: File[];
   ownershipProofImage?: File | null;
+  genreIds?: number[];
 }
 
 export interface ShopRegisterRequestErrors {
@@ -131,6 +132,15 @@ export function buildCreateShopRegisterRequestFormData(
   }
   if (payload.ownershipProofImage) {
     fd.append("ownershipProofImage", payload.ownershipProofImage);
+  }
+  if (Array.isArray(payload.genreIds) && payload.genreIds.length > 0) {
+    const seen = new Set<number>();
+    for (const id of payload.genreIds) {
+      if (Number.isInteger(id) && id > 0 && !seen.has(id)) {
+        seen.add(id);
+        fd.append("genreIds", String(id));
+      }
+    }
   }
   return fd;
 }

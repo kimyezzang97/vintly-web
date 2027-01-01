@@ -113,6 +113,7 @@ describe("createShopRegisterRequest", () => {
       privacyAgreed: true,
       images: [shopImg1, shopImg2],
       ownershipProofImage: proofImg,
+      genreIds: [1, 5, 1, -3],
     });
 
     expect(result).toEqual({
@@ -130,6 +131,7 @@ describe("createShopRegisterRequest", () => {
     expect(capturedFormData!.get("privacyAgreed")).toBe("true");
     expect(capturedFormData!.getAll("images")).toHaveLength(2);
     expect(capturedFormData!.get("ownershipProofImage")).toBeInstanceOf(File);
+    expect(capturedFormData!.getAll("genreIds")).toEqual(["1", "5"]);
 
     const withoutProofFd = buildCreateShopRegisterRequestFormData({
       shopName: "라이저버브",

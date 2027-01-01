@@ -22,6 +22,8 @@ import {
 import { apiClient, useAuth } from "@/lib/auth/authStore";
 import { PRIVACY_POLICY_URL } from "@/lib/legal/legalLinks";
 import { validateImageFile } from "@/lib/validation/validators";
+import type { VintageGenre } from "@/lib/vintage/types";
+import { fetchGenreList } from "@/lib/vintage/vintageService";
 import {
   createShopRegisterRequest,
   MAX_CONTACT_LENGTH,
@@ -42,12 +44,14 @@ interface ImagePreviewItem {
 
 interface ShopRegisterRequestModalProps {
   open: boolean;
+  genres?: VintageGenre[];
   onClose: () => void;
   onSuccess: (message: string) => void;
 }
 
 export function ShopRegisterRequestModal({
   open,
+  genres,
   onClose,
   onSuccess,
 }: ShopRegisterRequestModalProps) {
@@ -63,6 +67,10 @@ export function ShopRegisterRequestModal({
   const [instagram, setInstagram] = useState("");
   const [ownerName, setOwnerName] = useState("");
   const [contact, setContact] = useState("");
+  const [fetchedGenres, setFetchedGenres] = useState<VintageGenre[]>([]);
+  const [selectedGenreIds, setSelectedGenreIds] = useState<Set<number>>(
+    () => new Set(),
+  );
   const [shopImages, setShopImages] = useState<ImagePreviewItem[]>([]);
   const [proofImage, setProofImage] = useState<ImagePreviewItem | null>(null);
   const [privacyAgreed, setPrivacyAgreed] = useState(false);
@@ -71,6 +79,24 @@ export function ShopRegisterRequestModal({
   const [fieldErrors, setFieldErrors] = useState<ShopRegisterRequestErrors>({});
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+
+  const availableGenres =
+    genres && genres.length > 0 ? genres : fetchedGenres;
+
+  useEffect(() => {
+    if (!open || (genres && genres.length > 0) || fetchedGenres.length > 0) {
+      return;
+    }
+    let cancelled = false;
+    void fetchGenreList(apiClient).then((res) => {
+      if (!cancelled && res.ok) {
+        setFetchedGenres(res.data);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [fetchedGenres.length, genres, open]);
 
   useEffect(() => {
     const urls = previewUrlsRef.current;
@@ -107,11 +133,24 @@ export function ShopRegisterRequestModal({
     setInstagram("");
     setOwnerName("");
     setContact("");
+    setSelectedGenreIds(new Set());
     setShopImages([]);
     setProofImage(null);
     setPrivacyAgreed(false);
     setFieldErrors({});
     setSubmitError(null);
+  }
+
+  function toggleGenre(genreId: number) {
+    setSelectedGenreIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(genreId)) {
+        next.delete(genreId);
+      } else {
+        next.add(genreId);
+      }
+      return next;
+    });
   }
 
   function handleClose() {
@@ -221,6 +260,7 @@ export function ShopRegisterRequestModal({
       privacyAgreed,
       images: shopImages.map((item) => item.file),
       ownershipProofImage: proofImage?.file ?? null,
+      genreIds: Array.from(selectedGenreIds),
     };
 
     const errors = validateShopRegisterRequest(payload);
@@ -464,6 +504,50 @@ export function ShopRegisterRequestModal({
                 </p>
               )}
             </div>
+
+            {/* 매장 장르 (선택, 다중 선택) */}
+            {availableGenres.length > 0 ? (
+              <div>
+                <div className="mb-1.5 flex items-center justify-between">
+                  <span className="text-xs font-bold text-[var(--vintly-ink-secondary)]">
+                    매장 장르{" "}
+                    <span className="font-medium text-[var(--vintly-ink-muted)]">
+                      (선택 · 다중 선택 가능)
+                    </span>
+                  </span>
+                  {selectedGenreIds.size > 0 ? (
+                    <span className="text-xs font-extrabold tabular-nums text-[var(--vintly-accent)]">
+                      {selectedGenreIds.size}개 선택
+                    </span>
+                  ) : null}
+                </div>
+                <div
+                  role="group"
+                  aria-label="매장 장르 선택"
+                  className="flex flex-wrap gap-1.5"
+                >
+                  {availableGenres.map((genre) => {
+                    const selected = selectedGenreIds.has(genre.genreId);
+                    return (
+                      <button
+                        key={genre.genreId}
+                        type="button"
+                        onClick={() => toggleGenre(genre.genreId)}
+                        disabled={submitting}
+                        aria-pressed={selected}
+                        className={`cursor-pointer rounded-full border px-3 py-1.5 text-xs font-bold transition active:scale-95 disabled:opacity-50 ${
+                          selected
+                            ? "border-[var(--vintly-accent)] bg-[var(--vintly-accent)] text-white"
+                            : "border-[var(--vintly-border)] bg-[var(--vintly-surface)] text-[var(--vintly-ink-secondary)] hover:bg-[var(--vintly-surface-muted)]"
+                        }`}
+                      >
+                        {genre.name}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ) : null}
 
             {/* 대표님 이름 & 연락처 */}
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
