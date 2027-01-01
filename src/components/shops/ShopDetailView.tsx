@@ -10,6 +10,7 @@ import {
   ExternalLink,
   Flag,
   Heart,
+  Instagram,
   MapPin,
   Pencil,
   Share2,
@@ -35,6 +36,7 @@ import {
   fetchVintageDetail,
   formatFullAddress,
   groupComments,
+  resolveInstagramLink,
   toggleVintageLike,
   updateVintageComment,
 } from "@/lib/vintage/vintageService";
@@ -431,6 +433,7 @@ export function ShopDetailView({ shopId }: ShopDetailViewProps) {
   const fullAddress = formatFullAddress(detail);
   const imageUrls = detail.imgList.map((img) => img.imgPath);
   const naverMapSearchUrl = buildNaverMapSearchUrl(detail);
+  const instagramLink = resolveInstagramLink(detail.instagram);
 
   return (
     <div className="min-h-screen bg-[var(--vintly-bg)] pb-28">
@@ -524,6 +527,20 @@ export function ShopDetailView({ shopId }: ShopDetailViewProps) {
               <span>네이버 지도에서 보기</span>
               <ExternalLink className="h-3.5 w-3.5" />
             </a>
+
+            {instagramLink ? (
+              <a
+                href={instagramLink.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label={`${detail.name} 인스타그램 (${instagramLink.label})`}
+                className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-[var(--vintly-border)] bg-white px-3.5 py-1.5 text-xs font-bold text-[var(--vintly-ink)] transition hover:bg-[var(--vintly-surface)]"
+              >
+                <Instagram className="h-3.5 w-3.5 shrink-0 text-[var(--vintly-accent)]" />
+                <span className="truncate">{instagramLink.label}</span>
+                <ExternalLink className="h-3 w-3 shrink-0 text-[var(--vintly-ink-muted)]" />
+              </a>
+            ) : null}
           </div>
         </section>
 

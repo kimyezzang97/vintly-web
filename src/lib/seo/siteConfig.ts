@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import type { BoardDetail, BoardPage } from "@/lib/board/types";
 import type { VintageShopDetail, VintageShopSummary } from "@/lib/vintage/types";
+import { resolveInstagramLink } from "@/lib/vintage/vintageService";
 
 const DEFAULT_SITE_URL = "https://vintly.co.kr";
 const SEO_FETCH_TIMEOUT_MS = 3_500;
@@ -208,12 +209,14 @@ export function buildShopJsonLd(
 ): Record<string, unknown> {
   const siteUrl = getSiteUrl();
   const images = (shop.imgList ?? []).map((img) => img.imgPath).filter(Boolean);
+  const instagramLink = resolveInstagramLink(shop.instagram);
 
   return {
     "@context": "https://schema.org",
     "@type": "ClothingStore",
     name: shop.name,
     url: `${siteUrl}/shops/${shopId}`,
+    sameAs: instagramLink ? [instagramLink.url] : undefined,
     image: images.length > 0 ? images : undefined,
     address: {
       "@type": "PostalAddress",

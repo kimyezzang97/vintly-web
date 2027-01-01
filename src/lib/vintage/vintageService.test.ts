@@ -13,10 +13,12 @@ import {
   deleteVintageComment,
   extractRegionOptions,
   fetchMyLikedVintageIds,
+  fetchVintageDetail,
   filterShopsByLiked,
   filterShopsByQuery,
   formatFullAddress,
   groupComments,
+  resolveInstagramLink,
   searchVintagesByLocation,
   toggleVintageLike,
   updateVintageComment,
@@ -95,6 +97,59 @@ describe("vintage pure helpers", () => {
     ).toBe(
       `https://map.naver.com/p/search/${encodeURIComponent("서울특별시 마포구 연남동 12-3")}`,
     );
+  });
+
+  it("resolves Instagram handles and URLs safely and returns null when empty or invalid", () => {
+    expect(resolveInstagramLink("@yeonnam_vintage")).toEqual({
+      url: "https://www.instagram.com/yeonnam_vintage/",
+      handle: "yeonnam_vintage",
+      label: "@yeonnam_vintage",
+    });
+    expect(resolveInstagramLink("seongsu.archive_26")).toEqual({
+      url: "https://www.instagram.com/seongsu.archive_26/",
+      handle: "seongsu.archive_26",
+      label: "@seongsu.archive_26",
+    });
+    expect(
+      resolveInstagramLink("http://instagram.com/yeonnam_vintage?igsh=abc123"),
+    ).toEqual({
+      url: "https://www.instagram.com/yeonnam_vintage/",
+      handle: "yeonnam_vintage",
+      label: "@yeonnam_vintage",
+    });
+    expect(resolveInstagramLink("www.instagram.com/@yeonnam_vintage/")).toEqual({
+      url: "https://www.instagram.com/yeonnam_vintage/",
+      handle: "yeonnam_vintage",
+      label: "@yeonnam_vintage",
+    });
+    expect(resolveInstagramLink("m.instagram.com/yeonnam_vintage/reels/")).toEqual({
+      url: "https://www.instagram.com/yeonnam_vintage/",
+      handle: "yeonnam_vintage",
+      label: "@yeonnam_vintage",
+    });
+    expect(resolveInstagramLink("https://www.instagram.com/p/C12345/")).toEqual({
+      url: "https://www.instagram.com/p/C12345/",
+      handle: null,
+      label: "인스타그램",
+    });
+
+    for (const emptyOrInvalid of [
+      null,
+      undefined,
+      "",
+      "   ",
+      "@",
+      "-",
+      "없음",
+      "..",
+      "instagram.com",
+      "https://www.instagram.com/",
+      "https://www.instagram.com/explore/",
+      "https://evil.com/yeonnam_vintage",
+      "javascript:alert(1)",
+    ]) {
+      expect(resolveInstagramLink(emptyOrInvalid)).toBeNull();
+    }
   });
 
   it("extracts sorted unique region options", () => {
@@ -308,5 +363,66 @@ describe("vintage & moderation API calls", () => {
 
     const blocked = await blockMember(client, 7);
     expect(blocked).toEqual({ ok: true, message: "차단했습니다." });
+  });
+
+  it("normalizes optional instagram field in vintage detail responses", async () => {
+    const fetchImpl = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === "/api/v1/vintages/1") {
+        return jsonResponse({
+          success: true,
+          code: 200,
+          msg: "",
+          data: {
+            vintageId: 1,
+            name: "연남 빈티지",
+            state: "서울특별시",
+            district: "마포구",
+            detailAddr: "연남동 12-3",
+            lat: 37.56,
+            lon: 126.92,
+            instagram: "  @yeonnam_vintage  ",
+            imgList: [],
+            likeCount: 2,
+            liked: false,
+            comments: [],
+          },
+        });
+      }
+      if (url === "/api/v1/vintages/2") {
+        return jsonResponse({
+          success: true,
+          code: 200,
+          msg: "",
+          data: {
+            vintageId: 2,
+            name: "성수 아카이브",
+            state: "서울특별시",
+            district: "성동구",
+            detailAddr: "성수동2가 55",
+            lat: 37.54,
+            lon: 127.05,
+            instagram: "   ",
+            imgList: [],
+            likeCount: 0,
+            liked: false,
+            comments: [],
+          },
+        });
+      }
+      throw new Error(`unexpected url: ${url}`);
+    }) as unknown as typeof fetch;
+
+    const client = createApiClient({
+      fetchImpl,
+      getAccessToken: () => null,
+      setAccessToken: () => {},
+    });
+
+    const withInsta = await fetchVintageDetail(client, 1);
+    expect(withInsta.ok && withInsta.data.instagram).toBe("@yeonnam_vintage");
+
+    const withoutInsta = await fetchVintageDetail(client, 2);
+    expect(withoutInsta.ok && withoutInsta.data.instagram).toBeNull();
   });
 });
