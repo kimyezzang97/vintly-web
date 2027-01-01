@@ -2,6 +2,7 @@ export interface BoardSummary {
   boardId: number;
   memberId: number;
   authorNickname: string;
+  authorProfileImgPath?: string | null;
   title: string;
   viewCount: number;
   likeCount: number;
@@ -32,6 +33,7 @@ export interface BoardComment {
   parentId: number | null;
   memberId: number;
   authorNickname: string;
+  authorProfileImgPath?: string | null;
   content: string;
   createdAt: string;
   edited: boolean;
@@ -41,6 +43,7 @@ export interface BoardDetail {
   boardId: number;
   memberId: number;
   authorNickname: string;
+  authorProfileImgPath?: string | null;
   title: string;
   content: string;
   viewCount: number;

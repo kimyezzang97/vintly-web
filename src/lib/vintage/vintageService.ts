@@ -56,7 +56,12 @@ function normalizeShopDetail(raw: VintageShopDetail): VintageShopDetail {
     imgList: Array.isArray(raw.imgList) ? raw.imgList : [],
     likeCount: toNumber(raw.likeCount),
     liked: Boolean(raw.liked),
-    comments: Array.isArray(raw.comments) ? raw.comments : [],
+    comments: Array.isArray(raw.comments)
+      ? raw.comments.map((comment) => ({
+          ...comment,
+          profileImgPath: normalizeOptionalString(comment.profileImgPath),
+        }))
+      : [],
   };
 }
 

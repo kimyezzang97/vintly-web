@@ -10,6 +10,69 @@ export type MemberActionResult =
   | { ok: true; message: string }
   | { ok: false; message: string; authExpired?: boolean };
 
+export type ProfileImageActionResult =
+  | { ok: true; profileImgPath: string | null; message: string }
+  | { ok: false; message: string; authExpired?: boolean };
+
+export async function updateMyProfileImage(
+  client: ApiClient,
+  image: File,
+): Promise<ProfileImageActionResult> {
+  const formData = new FormData();
+  formData.append("image", image);
+
+  try {
+    const res = await client.patch<{ profileImgPath: string | null }>(
+      "/api/v1/members/me/profile-image",
+      formData,
+    );
+    if (res.ok) {
+      return {
+        ok: true,
+        profileImgPath: res.envelope?.data?.profileImgPath ?? null,
+        message: res.envelope?.msg?.trim() || "프로필 사진이 변경되었습니다.",
+      };
+    }
+    return {
+      ok: false,
+      message: extractErrorMessage(res, "프로필 사진 변경에 실패했습니다."),
+      authExpired: isAuthExpired(res),
+    };
+  } catch {
+    return {
+      ok: false,
+      message: "네트워크 오류로 프로필 사진 변경에 실패했습니다.",
+    };
+  }
+}
+
+export async function deleteMyProfileImage(
+  client: ApiClient,
+): Promise<ProfileImageActionResult> {
+  try {
+    const res = await client.delete<{ profileImgPath: string | null }>(
+      "/api/v1/members/me/profile-image",
+    );
+    if (res.ok) {
+      return {
+        ok: true,
+        profileImgPath: null,
+        message: res.envelope?.msg?.trim() || "프로필 사진이 삭제되었습니다.",
+      };
+    }
+    return {
+      ok: false,
+      message: extractErrorMessage(res, "프로필 사진 삭제에 실패했습니다."),
+      authExpired: isAuthExpired(res),
+    };
+  } catch {
+    return {
+      ok: false,
+      message: "네트워크 오류로 프로필 사진 삭제에 실패했습니다.",
+    };
+  }
+}
+
 export async function updateMyNickname(
   client: ApiClient,
   nickname: string,

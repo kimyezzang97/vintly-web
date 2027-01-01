@@ -20,6 +20,7 @@ export interface VintageShopComment {
   parentCommentId: number | null;
   memberId: number;
   nickname: string;
+  profileImgPath?: string | null;
   content: string;
   createdAt: string;
   edited: boolean;

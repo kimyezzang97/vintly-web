@@ -24,6 +24,7 @@ export interface CurrentUser {
   email: string;
   role: string;
   authProvider?: "LOCAL" | "KAKAO";
+  profileImgPath?: string | null;
 }
 
 interface AuthContextValue {

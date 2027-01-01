@@ -12,6 +12,7 @@ import {
   X,
 } from "lucide-react";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { UserAvatar } from "@/components/ui/UserAvatar";
 import {
   PageHeader,
   RackEmptyIllustration,
@@ -188,9 +189,15 @@ export function BoardListView() {
                         {post.title}
                       </h2>
 
-                      <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[var(--vintly-ink-muted)]">
-                        <span className="font-bold text-[var(--vintly-ink-secondary)]">
-                          {post.authorNickname}
+                      <div className="mt-2.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-[var(--vintly-ink-muted)]">
+                        <span className="inline-flex items-center gap-1.5 font-bold text-[var(--vintly-ink-secondary)]">
+                          <UserAvatar
+                            nickname={post.authorNickname}
+                            profileImgPath={post.authorProfileImgPath}
+                            sizeClass="h-5 w-5"
+                            textClass="text-[10px]"
+                          />
+                          <span>{post.authorNickname}</span>
                         </span>
                         <span>{formatKoreanDateTime(post.createdAt)}</span>
                       </div>

@@ -1,8 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 import { createApiClient } from "@/lib/api/client";
 import {
+  deleteMyProfileImage,
   updateMyNickname,
   updateMyPassword,
+  updateMyProfileImage,
   withdrawMyAccount,
 } from "@/lib/member/memberService";
 import {
@@ -93,5 +95,56 @@ describe("member & mypage moderation services", () => {
     expect(blocks.ok && blocks.data[0].memberId).toBe(9);
 
     expect((await unblockMember(client, 9)).ok).toBe(true);
+  });
+
+  it("uploads and deletes profile images via /api/v1/members/me/profile-image", async () => {
+    const fetchImpl = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const method = init?.method ?? "GET";
+
+      if (url === "/api/v1/members/me/profile-image" && method === "PATCH") {
+        expect(init?.body).toBeInstanceOf(FormData);
+        const fd = init?.body as FormData;
+        expect(fd.get("image")).toBeInstanceOf(File);
+        return jsonResponse({
+          success: true,
+          code: 200,
+          msg: "프로필 사진이 변경되었습니다.",
+          data: { profileImgPath: "https://vintly.co.kr/images/profile/new.jpg" },
+        });
+      }
+      if (url === "/api/v1/members/me/profile-image" && method === "DELETE") {
+        return jsonResponse({
+          success: true,
+          code: 200,
+          msg: "프로필 사진이 삭제되었습니다.",
+          data: { profileImgPath: null },
+        });
+      }
+      throw new Error(`unexpected ${method} ${url}`);
+    }) as unknown as typeof fetch;
+
+    const client = createApiClient({
+      fetchImpl,
+      getAccessToken: () => "tok",
+      setAccessToken: () => {},
+    });
+
+    const avatar = new File([new Uint8Array(128)], "avatar.jpg", {
+      type: "image/jpeg",
+    });
+    const uploaded = await updateMyProfileImage(client, avatar);
+    expect(uploaded).toEqual({
+      ok: true,
+      profileImgPath: "https://vintly.co.kr/images/profile/new.jpg",
+      message: "프로필 사진이 변경되었습니다.",
+    });
+
+    const deleted = await deleteMyProfileImage(client);
+    expect(deleted).toEqual({
+      ok: true,
+      profileImgPath: null,
+      message: "프로필 사진이 삭제되었습니다.",
+    });
   });
 });

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { FileText, LogOut, PlaySquare, Store, User } from "lucide-react";
 import { useState, type ReactNode } from "react";
+import { UserAvatar } from "@/components/ui/UserAvatar";
 import { useAuth } from "@/lib/auth/authStore";
 
 const NAV_ITEMS = [
@@ -84,9 +85,12 @@ export function AppShell({ children }: { children: ReactNode }) {
                   href="/mypage"
                   className="flex min-w-0 items-center gap-2 rounded-full bg-[var(--vintly-surface)] px-3.5 py-1.5 text-sm font-bold text-[var(--vintly-ink)] transition hover:bg-[var(--vintly-surface-muted)]"
                 >
-                  <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[var(--vintly-accent-tint)] text-xs font-extrabold text-[var(--vintly-accent)]">
-                    {(user.nickname || "?").slice(0, 1).toUpperCase()}
-                  </span>
+                  <UserAvatar
+                    nickname={user.nickname}
+                    profileImgPath={user.profileImgPath}
+                    sizeClass="h-6 w-6"
+                    textClass="text-xs"
+                  />
                   <span className="max-w-[120px] truncate">{user.nickname}</span>
                 </Link>
                 <button
