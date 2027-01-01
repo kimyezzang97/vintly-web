@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
+  ChevronRight,
   Flag,
   Heart,
   MapPin,
@@ -27,6 +28,7 @@ import {
   deleteFeed,
   fetchExploreFeeds,
   fetchFollowingFeeds,
+  fetchUserFeeds,
   toggleFeedLike,
   type FeedSummary,
 } from "@/lib/feed/feedService";
@@ -35,7 +37,7 @@ import { formatKoreanDateTime } from "@/lib/format/date";
 import type { VintageGenre } from "@/lib/vintage/types";
 import { fetchGenreList } from "@/lib/vintage/vintageService";
 
-type FeedTab = "explore" | "following";
+type FeedTab = "explore" | "following" | "mine";
 
 export function FeedExplorer() {
   const router = useRouter();
@@ -74,7 +76,7 @@ export function FeedExplorer() {
 
   const loadFeeds = useCallback(
     async (mode: "reset" | "more", cursorId?: number | null) => {
-      if (tab === "following" && !user) {
+      if ((tab === "following" || tab === "mine") && !user) {
         setFeeds([]);
         setHasNext(false);
         setNextLastId(null);
@@ -96,11 +98,16 @@ export function FeedExplorer() {
                 lastId: mode === "more" ? cursorId : null,
                 size: 12,
               })
-            : await fetchExploreFeeds(apiClient, {
-                lastId: mode === "more" ? cursorId : null,
-                size: 12,
-                genreId: selectedGenreId,
-              });
+            : tab === "mine" && user
+              ? await fetchUserFeeds(apiClient, user.memberId, {
+                  lastId: mode === "more" ? cursorId : null,
+                  size: 12,
+                })
+              : await fetchExploreFeeds(apiClient, {
+                  lastId: mode === "more" ? cursorId : null,
+                  size: 12,
+                  genreId: selectedGenreId,
+                });
 
         if (!res.ok) {
           if (res.authExpired) {
@@ -227,8 +234,8 @@ export function FeedExplorer() {
         {/* 상단 닉네임 유저 검색 바 */}
         <UserSearchBar onFollowChanged={syncFollowInFeedList} />
 
-        {/* 전체 / 팔로잉 탭 */}
-        <div className="grid grid-cols-2 rounded-2xl bg-[var(--vintly-surface)] p-1">
+        {/* 전체 / 팔로잉 / 내 피드 탭 */}
+        <div className="grid grid-cols-3 rounded-2xl bg-[var(--vintly-surface)] p-1">
           <button
             type="button"
             onClick={() => setTab("explore")}
@@ -251,7 +258,37 @@ export function FeedExplorer() {
           >
             팔로잉
           </button>
+          <button
+            type="button"
+            onClick={() => setTab("mine")}
+            className={`cursor-pointer rounded-xl py-2 text-xs font-extrabold transition ${
+              tab === "mine"
+                ? "bg-white text-[var(--vintly-ink)] shadow-xs"
+                : "text-[var(--vintly-ink-muted)] hover:text-[var(--vintly-ink)]"
+            }`}
+          >
+            내 피드
+          </button>
         </div>
+
+        {/* 내 피드 탭일 때 내 프로필 그리드 바로가기 */}
+        {tab === "mine" && user ? (
+          <Link
+            href={`/users/${user.memberId}`}
+            className="flex items-center justify-between rounded-2xl bg-[var(--vintly-surface)] px-4 py-3 text-xs font-bold text-[var(--vintly-ink)] transition hover:bg-[var(--vintly-surface-muted)]"
+          >
+            <span className="flex items-center gap-2.5">
+              <UserAvatar
+                nickname={user.nickname}
+                profileImgPath={user.profileImgPath}
+                sizeClass="h-7 w-7"
+                textClass="text-[11px]"
+              />
+              <span>내 프로필 · 팔로워/팔로잉 · 사진 그리드 보기</span>
+            </span>
+            <ChevronRight className="h-4 w-4 text-[var(--vintly-ink-muted)]" />
+          </Link>
+        ) : null}
 
         {/* 장르 필터 (전체 피드 탭) */}
         {tab === "explore" && genres.length > 0 ? (
@@ -294,13 +331,17 @@ export function FeedExplorer() {
         ) : null}
 
         {/* 피드 목록 */}
-        {tab === "following" && ready && !user ? (
+        {(tab === "following" || tab === "mine") && ready && !user ? (
           <div className="rounded-[24px] bg-[var(--vintly-surface)] px-6 py-10 text-center">
             <p className="text-sm font-extrabold text-[var(--vintly-ink)]">
-              팔로우한 유저들의 피드를 모아보세요
+              {tab === "mine"
+                ? "내가 올린 피드를 한곳에서 모아보세요"
+                : "팔로우한 유저들의 피드를 모아보세요"}
             </p>
             <p className="mt-1.5 text-xs text-[var(--vintly-ink-secondary)]">
-              로그인하고 마음에 드는 빈티지 러버를 팔로우해 보세요.
+              {tab === "mine"
+                ? "로그인하면 내가 작성한 피드를 바로 확인하고 관리할 수 있습니다."
+                : "로그인하고 마음에 드는 빈티지 러버를 팔로우해 보세요."}
             </p>
             <Link
               href={`/auth/login?next=${encodeURIComponent("/feed")}`}
@@ -332,9 +373,11 @@ export function FeedExplorer() {
         ) : feeds.length === 0 ? (
           <HangerEmptyState
             message={
-              tab === "following"
-                ? "팔로우한 유저의 피드가 아직 없습니다. 상단 검색이나 전체 피드에서 팔로우해 보세요."
-                : "아직 등록된 피드가 없습니다. 첫 빈티지 스냅을 올려보세요!"
+              tab === "mine"
+                ? "아직 올린 피드가 없습니다. 우측 상단 '피드 올리기'로 첫 기록을 남겨보세요!"
+                : tab === "following"
+                  ? "팔로우한 유저의 피드가 아직 없습니다. 상단 검색이나 전체 피드에서 팔로우해 보세요."
+                  : "아직 등록된 피드가 없습니다. 첫 빈티지 스냅을 올려보세요!"
             }
           />
         ) : (
