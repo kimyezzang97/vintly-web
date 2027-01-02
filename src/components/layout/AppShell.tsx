@@ -2,12 +2,14 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { FileText, LogOut, PlaySquare, Store, User } from "lucide-react";
+import { Camera, FileText, LogOut, PlaySquare, Store, User } from "lucide-react";
 import { useState, type ReactNode } from "react";
+import { UserAvatar } from "@/components/ui/UserAvatar";
 import { useAuth } from "@/lib/auth/authStore";
 
 const NAV_ITEMS = [
   { href: "/", label: "빈티지샵", icon: Store, match: (p: string) => p === "/" || p.startsWith("/shops") },
+  { href: "/feed", label: "피드", icon: Camera, match: (p: string) => p.startsWith("/feed") || p.startsWith("/users") },
   { href: "/boards", label: "커뮤니티", icon: FileText, match: (p: string) => p.startsWith("/boards") },
   { href: "/youtube", label: "YouTube", icon: PlaySquare, match: (p: string) => p.startsWith("/youtube") },
   { href: "/mypage", label: "마이", icon: User, match: (p: string) => p.startsWith("/mypage") },
@@ -84,9 +86,12 @@ export function AppShell({ children }: { children: ReactNode }) {
                   href="/mypage"
                   className="flex min-w-0 items-center gap-2 rounded-full bg-[var(--vintly-surface)] px-3.5 py-1.5 text-sm font-bold text-[var(--vintly-ink)] transition hover:bg-[var(--vintly-surface-muted)]"
                 >
-                  <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[var(--vintly-accent-tint)] text-xs font-extrabold text-[var(--vintly-accent)]">
-                    {(user.nickname || "?").slice(0, 1).toUpperCase()}
-                  </span>
+                  <UserAvatar
+                    nickname={user.nickname}
+                    profileImgPath={user.profileImgPath}
+                    sizeClass="h-6 w-6"
+                    textClass="text-xs"
+                  />
                   <span className="max-w-[120px] truncate">{user.nickname}</span>
                 </Link>
                 <button
@@ -114,12 +119,12 @@ export function AppShell({ children }: { children: ReactNode }) {
       {/* 본문 영역 (모바일은 하단 탭 바 높이만큼 하단 패딩 확보) */}
       <main className="flex-1 pb-[72px] lg:pb-0">{children}</main>
 
-      {/* 모바일 하단 4탭 바 (시안4 웜 브라운 1:1) */}
+      {/* 모바일 하단 5탭 바 */}
       <nav
         aria-label="하단 메뉴"
         className="fixed inset-x-0 bottom-0 z-30 border-t border-[#F0F0F2] bg-[var(--vintly-bg)] lg:hidden"
       >
-        <div className="grid h-[70px] grid-cols-4">
+        <div className="grid h-[70px] grid-cols-5">
           {NAV_ITEMS.map(({ href, label, icon: Icon, match }) => {
             const active = match(pathname);
             return (
@@ -129,7 +134,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 className="flex flex-col items-center justify-center gap-1"
               >
                 <span
-                  className={`flex h-8 w-14 items-center justify-center rounded-2xl transition-colors ${
+                  className={`flex h-8 w-12 items-center justify-center rounded-2xl transition-colors ${
                     active ? "bg-[var(--vintly-accent-tint)]" : "bg-transparent"
                   }`}
                 >

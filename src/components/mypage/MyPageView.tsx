@@ -3,19 +3,31 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
+  Camera,
   ChevronRight,
   ExternalLink,
   Eye,
   EyeOff,
   FileText,
   Flag,
+  ImagePlus,
   KeyRound,
+  Lock,
+  MessageSquareText,
   ShieldBan,
   ShieldCheck,
+  Trash2,
   UserPen,
   X,
 } from "lucide-react";
-import { useEffect, useState, type FormEvent } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type FormEvent,
+} from "react";
+import { UserAvatar } from "@/components/ui/UserAvatar";
 import { PageHeader, StitchedDarkCard } from "@/components/ui/VintlyPrimitives";
 import { apiClient, useAuth } from "@/lib/auth/authStore";
 import { checkNicknameAvailable } from "@/lib/auth/authService";
@@ -24,18 +36,30 @@ import {
   TERMS_OF_SERVICE_URL,
 } from "@/lib/legal/legalLinks";
 import {
+  deleteMyProfileImage,
+  MAX_BIO_LENGTH,
+  updateMyBio,
   updateMyNickname,
   updateMyPassword,
+  updateMyProfileImage,
   withdrawMyAccount,
 } from "@/lib/member/memberService";
 import {
   MAX_NICKNAME_LENGTH,
   MAX_PASSWORD_LENGTH,
+  validateImageFile,
   validateNickname,
   validatePassword,
 } from "@/lib/validation/validators";
 
-type ActiveModal = "nickname" | "password" | "withdraw" | null;
+type ActiveModal =
+  | "profileImage"
+  | "bio"
+  | "nickname"
+  | "password"
+  | "withdraw"
+  | "inquiryLogin"
+  | null;
 
 export function MyPageView() {
   const router = useRouter();
@@ -44,6 +68,24 @@ export function MyPageView() {
   const [activeModal, setActiveModal] = useState<ActiveModal>(null);
   const [loggingOut, setLoggingOut] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+
+  // 프로필 사진 변경 상태
+  const profileFileInputRef = useRef<HTMLInputElement | null>(null);
+  const [selectedProfileFile, setSelectedProfileFile] = useState<File | null>(
+    null,
+  );
+  const [profilePreviewUrl, setProfilePreviewUrl] = useState<string | null>(
+    null,
+  );
+  const [profileImageError, setProfileImageError] = useState<string | null>(
+    null,
+  );
+  const [savingProfileImage, setSavingProfileImage] = useState(false);
+
+  // 한 줄 소개 변경 상태
+  const [nextBio, setNextBio] = useState("");
+  const [bioError, setBioError] = useState<string | null>(null);
+  const [savingBio, setSavingBio] = useState(false);
 
   // 닉네임 변경 상태
   const [nextNickname, setNextNickname] = useState("");
@@ -76,6 +118,105 @@ export function MyPageView() {
     return () => clearTimeout(timer);
   }, [toast]);
 
+  useEffect(() => {
+    return () => {
+      if (profilePreviewUrl) {
+        URL.revokeObjectURL(profilePreviewUrl);
+      }
+    };
+  }, [profilePreviewUrl]);
+
+  function clearSelectedProfileFile() {
+    if (profilePreviewUrl) {
+      URL.revokeObjectURL(profilePreviewUrl);
+    }
+    setSelectedProfileFile(null);
+    setProfilePreviewUrl(null);
+    setProfileImageError(null);
+  }
+
+  function openProfileImageModal() {
+    clearSelectedProfileFile();
+    setActiveModal("profileImage");
+  }
+
+  function closeProfileImageModal() {
+    if (savingProfileImage) return;
+    clearSelectedProfileFile();
+    setActiveModal(null);
+  }
+
+  function handleProfileFileChange(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+
+    const err = validateImageFile(file);
+    if (err) {
+      setProfileImageError(err);
+      return;
+    }
+
+    if (profilePreviewUrl) {
+      URL.revokeObjectURL(profilePreviewUrl);
+    }
+    setSelectedProfileFile(file);
+    setProfilePreviewUrl(URL.createObjectURL(file));
+    setProfileImageError(null);
+  }
+
+  async function handleSaveProfileImage() {
+    if (!selectedProfileFile || savingProfileImage) return;
+    setSavingProfileImage(true);
+    setProfileImageError(null);
+    try {
+      const res = await updateMyProfileImage(apiClient, selectedProfileFile);
+      if (res.ok) {
+        await refreshUser();
+        clearSelectedProfileFile();
+        setActiveModal(null);
+        setToast(res.message);
+        return;
+      }
+      if (res.authExpired) {
+        router.replace("/auth/login?next=%2Fmypage");
+        return;
+      }
+      setProfileImageError(res.message);
+    } finally {
+      setSavingProfileImage(false);
+    }
+  }
+
+  async function handleDeleteProfileImage() {
+    if (savingProfileImage) return;
+    setSavingProfileImage(true);
+    setProfileImageError(null);
+    try {
+      const res = await deleteMyProfileImage(apiClient);
+      if (res.ok) {
+        await refreshUser();
+        clearSelectedProfileFile();
+        setActiveModal(null);
+        setToast(res.message);
+        return;
+      }
+      if (res.authExpired) {
+        router.replace("/auth/login?next=%2Fmypage");
+        return;
+      }
+      setProfileImageError(res.message);
+    } finally {
+      setSavingProfileImage(false);
+    }
+  }
+
+  function openBioModal() {
+    setNextBio(user?.bio ?? "");
+    setBioError(null);
+    setActiveModal("bio");
+  }
+
   function openNicknameModal() {
     setNextNickname(user?.nickname ?? "");
     setNicknameError(null);
@@ -107,6 +248,34 @@ export function MyPageView() {
       router.push("/");
     } finally {
       setLoggingOut(false);
+    }
+  }
+
+  async function handleBioSubmit(e: FormEvent) {
+    e.preventDefault();
+    if (savingBio) return;
+    const trimmed = nextBio.trim();
+    if (trimmed.length > MAX_BIO_LENGTH) {
+      setBioError(`한 줄 소개는 ${MAX_BIO_LENGTH}자 이하로 입력해 주세요.`);
+      return;
+    }
+    setSavingBio(true);
+    setBioError(null);
+    try {
+      const res = await updateMyBio(apiClient, trimmed);
+      if (res.ok) {
+        await refreshUser();
+        setActiveModal(null);
+        setToast(res.message);
+        return;
+      }
+      if (res.authExpired) {
+        router.replace("/auth/login?next=%2Fmypage");
+        return;
+      }
+      setBioError(res.message);
+    } finally {
+      setSavingBio(false);
     }
   }
 
@@ -237,6 +406,40 @@ export function MyPageView() {
     }
   }
 
+  const supportCard = (
+    <section>
+      <h2 className="mb-2 px-1 text-xs font-extrabold tracking-wide text-[var(--vintly-ink-muted)]">
+        고객 지원
+      </h2>
+      <div className="overflow-hidden rounded-[22px] bg-[var(--vintly-surface)] divide-y divide-[var(--vintly-border)]/70">
+        {user ? (
+          <Link
+            href="/mypage/inquiries"
+            className="flex items-center justify-between px-4 py-3.5 text-sm font-bold text-[var(--vintly-ink)] transition hover:bg-[var(--vintly-surface-muted)]/70"
+          >
+            <span className="flex items-center gap-3">
+              <MessageSquareText className="h-4 w-4 text-[var(--vintly-accent)]" />
+              요청 · 문의하기
+            </span>
+            <ChevronRight className="h-4 w-4 text-[var(--vintly-ink-muted)]" />
+          </Link>
+        ) : (
+          <button
+            type="button"
+            onClick={() => setActiveModal("inquiryLogin")}
+            className="flex w-full cursor-pointer items-center justify-between px-4 py-3.5 text-left text-sm font-bold text-[var(--vintly-ink)] transition hover:bg-[var(--vintly-surface-muted)]/70"
+          >
+            <span className="flex items-center gap-3">
+              <MessageSquareText className="h-4 w-4 text-[var(--vintly-accent)]" />
+              요청 · 문의하기
+            </span>
+            <ChevronRight className="h-4 w-4 text-[var(--vintly-ink-muted)]" />
+          </button>
+        )}
+      </div>
+    </section>
+  );
+
   const legalCard = (
     <section>
       <h2 className="mb-2 px-1 text-xs font-extrabold tracking-wide text-[var(--vintly-ink-muted)]">
@@ -286,10 +489,24 @@ export function MyPageView() {
             {/* 시안4 다크 스티치 프로필 카드 */}
             <StitchedDarkCard>
               <div className="flex items-center gap-4 px-2 py-2">
-                <div className="flex h-13 w-13 shrink-0 items-center justify-center rounded-full bg-white text-xl font-black text-[var(--vintly-dark-tag)]">
-                  {(user.nickname || "?").slice(0, 1).toUpperCase()}
-                </div>
-                <div className="min-w-0">
+                <button
+                  type="button"
+                  onClick={openProfileImageModal}
+                  aria-label="프로필 사진 변경"
+                  className="group relative shrink-0 cursor-pointer rounded-full focus:outline-none focus:ring-2 focus:ring-white/60"
+                >
+                  <UserAvatar
+                    nickname={user.nickname}
+                    profileImgPath={user.profileImgPath}
+                    sizeClass="h-14 w-14"
+                    textClass="text-xl"
+                    tone="inverted"
+                  />
+                  <span className="absolute -right-0.5 -bottom-0.5 flex h-6 w-6 items-center justify-center rounded-full border-2 border-[var(--vintly-dark-tag)] bg-[var(--vintly-accent)] text-white transition group-hover:scale-105">
+                    <Camera className="h-3 w-3" />
+                  </span>
+                </button>
+                <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2">
                     <p className="truncate text-lg font-extrabold">{user.nickname}</p>
                     {isKakaoOnly ? (
@@ -301,7 +518,18 @@ export function MyPageView() {
                   <p className="truncate text-xs text-[var(--vintly-dark-muted)]">
                     {displayEmail}
                   </p>
+                  {user.bio ? (
+                    <p className="mt-1 line-clamp-2 text-xs text-white/80">
+                      {user.bio}
+                    </p>
+                  ) : null}
                 </div>
+                <Link
+                  href={`/users/${user.memberId}`}
+                  className="shrink-0 rounded-full bg-white/15 px-3 py-1.5 text-[11px] font-bold text-white transition hover:bg-white/25"
+                >
+                  내 피드
+                </Link>
               </div>
             </StitchedDarkCard>
 
@@ -311,6 +539,28 @@ export function MyPageView() {
                 계정 설정
               </h2>
               <div className="overflow-hidden rounded-[22px] bg-[var(--vintly-surface)] divide-y divide-[var(--vintly-border)]/70">
+                <button
+                  type="button"
+                  onClick={openProfileImageModal}
+                  className="flex w-full items-center justify-between px-4 py-3.5 text-left text-sm font-bold text-[var(--vintly-ink)] transition hover:bg-[var(--vintly-surface-muted)]/70"
+                >
+                  <span className="flex items-center gap-3">
+                    <Camera className="h-4 w-4 text-[var(--vintly-accent)]" />
+                    프로필 사진 변경
+                  </span>
+                  <ChevronRight className="h-4 w-4 text-[var(--vintly-ink-muted)]" />
+                </button>
+                <button
+                  type="button"
+                  onClick={openBioModal}
+                  className="flex w-full items-center justify-between px-4 py-3.5 text-left text-sm font-bold text-[var(--vintly-ink)] transition hover:bg-[var(--vintly-surface-muted)]/70"
+                >
+                  <span className="flex items-center gap-3">
+                    <FileText className="h-4 w-4 text-[var(--vintly-accent)]" />
+                    한 줄 소개 변경
+                  </span>
+                  <ChevronRight className="h-4 w-4 text-[var(--vintly-ink-muted)]" />
+                </button>
                 <button
                   type="button"
                   onClick={openNicknameModal}
@@ -367,7 +617,10 @@ export function MyPageView() {
               </div>
             </section>
 
-            {/* 그룹 3: 약관 및 정책 */}
+            {/* 그룹 3: 고객 지원 */}
+            {supportCard}
+
+            {/* 그룹 4: 약관 및 정책 */}
             {legalCard}
 
             {/* 하단 로그아웃 | 회원탈퇴 */}
@@ -416,10 +669,236 @@ export function MyPageView() {
               </div>
             </StitchedDarkCard>
 
+            {supportCard}
+
             {legalCard}
           </>
         )}
       </div>
+
+      {/* 비로그인 요청·문의 로그인 안내 모달 */}
+      {activeModal === "inquiryLogin" ? (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 px-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="inquiry-login-modal-title"
+        >
+          <div className="w-full max-w-sm rounded-3xl bg-white p-6 shadow-xl">
+            <div className="flex items-start justify-between gap-2">
+              <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[var(--vintly-accent-tint)] text-[var(--vintly-accent)]">
+                <Lock className="h-5 w-5" />
+              </div>
+              <button
+                type="button"
+                onClick={() => setActiveModal(null)}
+                aria-label="닫기"
+                className="rounded-full p-1.5 text-[var(--vintly-ink-muted)] transition hover:bg-[var(--vintly-surface)] hover:text-[var(--vintly-ink)]"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <h2
+              id="inquiry-login-modal-title"
+              className="mt-4 text-lg font-extrabold text-[var(--vintly-ink)]"
+            >
+              로그인이 필요합니다
+            </h2>
+            <p className="mt-2 text-sm leading-relaxed text-[var(--vintly-ink-secondary)]">
+              요청 · 문의하기 및 답변 확인은 로그인한 회원만 이용할 수 있습니다.
+            </p>
+
+            <div className="mt-6 flex gap-2">
+              <button
+                type="button"
+                onClick={() => setActiveModal(null)}
+                className="flex-1 rounded-xl border border-[var(--vintly-border)] py-2.5 text-sm font-bold text-[var(--vintly-ink-secondary)] transition hover:bg-[var(--vintly-surface)]"
+              >
+                닫기
+              </button>
+              <Link
+                href="/auth/login?next=%2Fmypage%2Finquiries"
+                onClick={() => setActiveModal(null)}
+                className="flex flex-1 items-center justify-center rounded-xl bg-[var(--vintly-dark-tag)] py-2.5 text-sm font-bold text-white transition hover:opacity-90"
+              >
+                로그인하기
+              </Link>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {/* 한 줄 소개 변경 모달 */}
+      {activeModal === "bio" && user ? (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 px-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="bio-modal-title"
+        >
+          <div className="w-full max-w-sm rounded-3xl bg-white p-6 shadow-xl">
+            <div className="flex items-center justify-between">
+              <h2
+                id="bio-modal-title"
+                className="text-lg font-extrabold text-[var(--vintly-ink)]"
+              >
+                한 줄 소개
+              </h2>
+              <button
+                type="button"
+                onClick={() => !savingBio && setActiveModal(null)}
+                aria-label="닫기"
+                className="rounded-full p-1 text-[var(--vintly-ink-muted)] hover:bg-[var(--vintly-surface)]"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <p className="mt-1 text-xs text-[var(--vintly-ink-secondary)]">
+              피드 프로필에 표시되는 소개 문구입니다. 비워두고 저장하면 삭제됩니다.
+            </p>
+            <form onSubmit={handleBioSubmit} className="mt-4 space-y-3">
+              <div>
+                <textarea
+                  rows={3}
+                  maxLength={MAX_BIO_LENGTH}
+                  value={nextBio}
+                  onChange={(e) => setNextBio(e.target.value)}
+                  disabled={savingBio}
+                  placeholder="예: 아메카지와 워크웨어를 좋아하는 서울 빈티지 러버"
+                  className="w-full resize-none rounded-xl border border-[var(--vintly-border)] bg-[var(--vintly-surface)] px-3.5 py-2.5 text-sm text-[var(--vintly-ink)] outline-none focus:border-[var(--vintly-accent)] focus:bg-white"
+                />
+                <p className="mt-1 text-right text-[11px] font-semibold tabular-nums text-[var(--vintly-ink-muted)]">
+                  {nextBio.length} / {MAX_BIO_LENGTH}
+                </p>
+              </div>
+              {bioError ? (
+                <p className="text-xs font-medium text-[var(--vintly-danger)]">
+                  {bioError}
+                </p>
+              ) : null}
+              <div className="flex gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setActiveModal(null)}
+                  disabled={savingBio}
+                  className="flex-1 rounded-xl border border-[var(--vintly-border)] py-2.5 text-sm font-bold text-[var(--vintly-ink-secondary)]"
+                >
+                  취소
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingBio}
+                  className="flex-1 rounded-xl bg-[var(--vintly-dark-tag)] py-2.5 text-sm font-bold text-white disabled:opacity-45"
+                >
+                  {savingBio ? "저장 중..." : "저장"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      ) : null}
+
+      {/* 프로필 사진 변경 모달 */}
+      {activeModal === "profileImage" && user ? (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 px-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="profile-image-modal-title"
+        >
+          <div className="w-full max-w-sm rounded-3xl bg-white p-6 shadow-xl">
+            <div className="flex items-center justify-between">
+              <h2
+                id="profile-image-modal-title"
+                className="text-lg font-extrabold text-[var(--vintly-ink)]"
+              >
+                프로필 사진
+              </h2>
+              <button
+                type="button"
+                onClick={closeProfileImageModal}
+                disabled={savingProfileImage}
+                aria-label="닫기"
+                className="rounded-full p-1 text-[var(--vintly-ink-muted)] hover:bg-[var(--vintly-surface)]"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="mt-5 flex flex-col items-center">
+              <UserAvatar
+                nickname={user.nickname}
+                profileImgPath={profilePreviewUrl ?? user.profileImgPath}
+                sizeClass="h-28 w-28"
+                textClass="text-3xl"
+              />
+
+              <input
+                ref={profileFileInputRef}
+                type="file"
+                accept=".jpg,.jpeg,.png,.webp,.gif,image/jpeg,image/png,image/webp,image/gif"
+                onChange={handleProfileFileChange}
+                disabled={savingProfileImage}
+                className="hidden"
+              />
+
+              <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => profileFileInputRef.current?.click()}
+                  disabled={savingProfileImage}
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-[var(--vintly-accent-tint)] px-4 py-2 text-xs font-extrabold text-[var(--vintly-accent)] transition hover:opacity-90 disabled:opacity-45"
+                >
+                  <ImagePlus className="h-3.5 w-3.5" />
+                  <span>{selectedProfileFile ? "다른 사진 선택" : "사진 선택"}</span>
+                </button>
+
+                {user.profileImgPath ? (
+                  <button
+                    type="button"
+                    onClick={handleDeleteProfileImage}
+                    disabled={savingProfileImage}
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[var(--vintly-border)] px-3.5 py-2 text-xs font-bold text-[var(--vintly-danger)] transition hover:bg-[#FDF3F2] disabled:opacity-45"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    <span>기본 이미지로 변경</span>
+                  </button>
+                ) : null}
+              </div>
+
+              <p className="mt-2.5 text-center text-[11.5px] text-[var(--vintly-ink-muted)]">
+                JPG, PNG, WebP, GIF · 최대 10MB
+              </p>
+            </div>
+
+            {profileImageError ? (
+              <p className="mt-3 rounded-xl bg-[#FDF3F2] px-3 py-2 text-xs font-medium text-[var(--vintly-danger)]">
+                {profileImageError}
+              </p>
+            ) : null}
+
+            <div className="mt-5 flex gap-2">
+              <button
+                type="button"
+                onClick={closeProfileImageModal}
+                disabled={savingProfileImage}
+                className="flex-1 rounded-xl border border-[var(--vintly-border)] py-2.5 text-sm font-bold text-[var(--vintly-ink-secondary)]"
+              >
+                취소
+              </button>
+              <button
+                type="button"
+                onClick={handleSaveProfileImage}
+                disabled={savingProfileImage || !selectedProfileFile}
+                className="flex-1 rounded-xl bg-[var(--vintly-dark-tag)] py-2.5 text-sm font-bold text-white disabled:opacity-40"
+              >
+                {savingProfileImage ? "저장 중..." : "저장"}
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
 
       {/* 닉네임 변경 모달 */}
       {activeModal === "nickname" ? (

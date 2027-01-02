@@ -25,14 +25,58 @@ import {
 import { apiClient, useAuth } from "@/lib/auth/authStore";
 import {
   extractRegionOptions,
+  fetchGenreList,
   fetchMyLikedVintageIds,
   fetchVintageList,
+  filterShopsByGenres,
   filterShopsByLiked,
   filterShopsByQuery,
   formatFullAddress,
   searchVintagesByLocation,
 } from "@/lib/vintage/vintageService";
-import type { VintageShopSummary } from "@/lib/vintage/types";
+import type { VintageGenre, VintageShopSummary } from "@/lib/vintage/types";
+
+const MAX_CARD_GENRE_BADGES = 3;
+
+function ShopGenreBadges({
+  genres,
+  dark = false,
+}: {
+  genres?: VintageGenre[];
+  dark?: boolean;
+}) {
+  if (!genres || genres.length === 0) return null;
+  const visible = genres.slice(0, MAX_CARD_GENRE_BADGES);
+  const overflow = genres.length - visible.length;
+
+  return (
+    <div className="mt-1.5 flex flex-wrap items-center gap-1">
+      {visible.map((genre) => (
+        <span
+          key={genre.genreId}
+          className={
+            dark
+              ? "rounded-full bg-white/12 px-2 py-0.5 text-[10.5px] font-bold text-white/90"
+              : "rounded-full bg-[var(--vintly-accent-tint)] px-2 py-0.5 text-[10.5px] font-bold text-[var(--vintly-accent)]"
+          }
+        >
+          {genre.name}
+        </span>
+      ))}
+      {overflow > 0 ? (
+        <span
+          className={
+            dark
+              ? "text-[10.5px] font-bold text-white/65"
+              : "text-[10.5px] font-bold text-[var(--vintly-ink-muted)]"
+          }
+        >
+          +{overflow}
+        </span>
+      ) : null}
+    </div>
+  );
+}
 
 function ShopThumbnail({
   shop,
@@ -115,6 +159,10 @@ export function ShopExplorer() {
 
   const [allShops, setAllShops] = useState<VintageShopSummary[]>([]);
   const [regionShops, setRegionShops] = useState<VintageShopSummary[]>([]);
+  const [allGenres, setAllGenres] = useState<VintageGenre[]>([]);
+  const [selectedGenreIds, setSelectedGenreIds] = useState<Set<number>>(
+    () => new Set(),
+  );
   const [selectedState, setSelectedState] = useState("");
   const [selectedDistrict, setSelectedDistrict] = useState("");
   const [query, setQuery] = useState("");
@@ -174,6 +222,18 @@ export function ShopExplorer() {
     void loadShops("", "", true);
   }, [loadShops]);
 
+  useEffect(() => {
+    let cancelled = false;
+    void fetchGenreList(apiClient).then((res) => {
+      if (!cancelled && res.ok) {
+        setAllGenres(res.data);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const loadLikedShopIds = useCallback(async () => {
     if (!user) {
       setLikedShopIds(new Set());
@@ -209,8 +269,13 @@ export function ShopExplorer() {
 
   const visibleShops = useMemo(() => {
     const byQuery = filterShopsByQuery(regionShops, query);
-    return filterShopsByLiked(byQuery, likedShopIds, Boolean(user) && likedOnly);
-  }, [likedOnly, likedShopIds, query, regionShops, user]);
+    const byLiked = filterShopsByLiked(
+      byQuery,
+      likedShopIds,
+      Boolean(user) && likedOnly,
+    );
+    return filterShopsByGenres(byLiked, selectedGenreIds);
+  }, [likedOnly, likedShopIds, query, regionShops, selectedGenreIds, user]);
 
   const selectedShop = useMemo(() => {
     if (visibleShops.length === 0) return null;
@@ -261,11 +326,20 @@ export function ShopExplorer() {
   }, [activeSelectedShopId, mobileMode]);
 
   const hasActiveFilter = Boolean(
-    selectedState || selectedDistrict || query.trim() || (user && likedOnly),
+    selectedState ||
+      selectedDistrict ||
+      query.trim() ||
+      (user && likedOnly) ||
+      selectedGenreIds.size > 0,
   );
   const isFetchingFiltered = loading || (Boolean(user) && likedOnly && likedLoading);
   const emptyMessage =
-    user && likedOnly && !selectedState && !selectedDistrict && !query.trim()
+    user &&
+    likedOnly &&
+    !selectedState &&
+    !selectedDistrict &&
+    !query.trim() &&
+    selectedGenreIds.size === 0
       ? "좋아요한 빈티지 샵이 아직 없습니다."
       : "조건에 맞는 빈티지 샵이 없습니다.";
 
@@ -280,11 +354,24 @@ export function ShopExplorer() {
     void loadShops(selectedState, nextDistrict);
   }
 
+  function handleToggleGenre(genreId: number) {
+    setSelectedGenreIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(genreId)) {
+        next.delete(genreId);
+      } else {
+        next.add(genreId);
+      }
+      return next;
+    });
+  }
+
   function handleResetFilters() {
     setSelectedState("");
     setSelectedDistrict("");
     setQuery("");
     setLikedOnly(false);
+    setSelectedGenreIds(new Set());
     void loadShops("", "");
   }
 
@@ -383,6 +470,45 @@ export function ShopExplorer() {
           </button>
         ) : null}
       </div>
+
+      {allGenres.length > 0 ? (
+        <div
+          role="group"
+          aria-label="장르 필터"
+          className="-mx-1 flex items-center gap-1.5 overflow-x-auto px-1 pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        >
+          <button
+            type="button"
+            onClick={() => setSelectedGenreIds(new Set())}
+            aria-pressed={selectedGenreIds.size === 0}
+            className={`shrink-0 cursor-pointer rounded-full border px-2.5 py-1 text-[11.5px] font-bold transition ${
+              selectedGenreIds.size === 0
+                ? "border-[var(--vintly-dark-tag)] bg-[var(--vintly-dark-tag)] text-white"
+                : "border-[var(--vintly-border)] bg-white text-[var(--vintly-ink-secondary)] hover:bg-[var(--vintly-surface)]"
+            }`}
+          >
+            전체 장르
+          </button>
+          {allGenres.map((genre) => {
+            const active = selectedGenreIds.has(genre.genreId);
+            return (
+              <button
+                key={genre.genreId}
+                type="button"
+                onClick={() => handleToggleGenre(genre.genreId)}
+                aria-pressed={active}
+                className={`shrink-0 cursor-pointer rounded-full border px-2.5 py-1 text-[11.5px] font-bold transition active:scale-95 ${
+                  active
+                    ? "border-[var(--vintly-accent)] bg-[var(--vintly-accent)] text-white"
+                    : "border-[var(--vintly-border)] bg-white text-[var(--vintly-ink-secondary)] hover:bg-[var(--vintly-surface)]"
+                }`}
+              >
+                {genre.name}
+              </button>
+            );
+          })}
+        </div>
+      ) : null}
     </div>
   );
 
@@ -441,6 +567,7 @@ export function ShopExplorer() {
                       <MapPin className="h-3.5 w-3.5 shrink-0" />
                       <span className="truncate">{address}</span>
                     </p>
+                    <ShopGenreBadges genres={shop.genres} dark />
                   </div>
                   <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/12 text-white">
                     <ChevronRight className="h-4 w-4" />
@@ -474,6 +601,7 @@ export function ShopExplorer() {
                     <MapPin className="h-3.5 w-3.5 shrink-0 text-[var(--vintly-accent)]" />
                     <span className="truncate">{address}</span>
                   </p>
+                  <ShopGenreBadges genres={shop.genres} />
                 </div>
               </button>
               <Link
@@ -637,6 +765,7 @@ export function ShopExplorer() {
                             {formatFullAddress(selectedShop)}
                           </span>
                         </p>
+                        <ShopGenreBadges genres={selectedShop.genres} dark />
                       </div>
                       <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/12 text-white">
                         <ChevronRight className="h-4 w-4" />
@@ -664,6 +793,7 @@ export function ShopExplorer() {
       </div>
       <ShopRegisterRequestModal
         open={requestModalOpen}
+        genres={allGenres}
         onClose={() => setRequestModalOpen(false)}
         onSuccess={(message) => setToast(message)}
       />

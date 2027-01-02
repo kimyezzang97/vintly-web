@@ -22,6 +22,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } fro
 import { BlockConfirmModal } from "@/components/moderation/BlockConfirmModal";
 import { ReportModal } from "@/components/moderation/ReportModal";
 import { PhotoCarousel } from "@/components/ui/PhotoCarousel";
+import { UserAvatar } from "@/components/ui/UserAvatar";
 import {
   DashedDivider,
   HangerEmptyState,
@@ -262,7 +263,6 @@ export function ShopDetailView({ shopId }: ShopDetailViewProps) {
   function renderCommentItem(comment: VintageShopComment, isReply: boolean) {
     const isOwner = Boolean(user && user.memberId === comment.memberId);
     const isEditing = editingCommentId === comment.commentId;
-    const initial = (comment.nickname || "?").slice(0, 1).toUpperCase();
 
     return (
       <div
@@ -278,9 +278,12 @@ export function ShopDetailView({ shopId }: ShopDetailViewProps) {
             <CornerDownRight className="mt-1 h-4 w-4 shrink-0 text-[var(--vintly-ink-muted)]" />
           ) : null}
 
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--vintly-accent-tint)] text-xs font-extrabold text-[var(--vintly-accent)]">
-            {initial}
-          </div>
+          <UserAvatar
+            nickname={comment.nickname}
+            profileImgPath={comment.profileImgPath}
+            sizeClass="h-8 w-8"
+            textClass="text-xs"
+          />
 
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
@@ -498,6 +501,19 @@ export function ShopDetailView({ shopId }: ShopDetailViewProps) {
               <span>{detail.likeCount}</span>
             </button>
           </div>
+
+          {detail.genres && detail.genres.length > 0 ? (
+            <div className="mt-3 flex flex-wrap items-center gap-1.5" aria-label="매장 장르">
+              {detail.genres.map((genre) => (
+                <span
+                  key={genre.genreId}
+                  className="rounded-full bg-[var(--vintly-accent-tint)] px-2.5 py-1 text-xs font-bold text-[var(--vintly-accent)]"
+                >
+                  {genre.name}
+                </span>
+              ))}
+            </div>
+          ) : null}
 
           <div className="mt-3.5 flex items-start gap-2 text-sm text-[var(--vintly-ink-secondary)]">
             <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-[var(--vintly-accent)]" />

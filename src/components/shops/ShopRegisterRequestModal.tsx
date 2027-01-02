@@ -22,11 +22,14 @@ import {
 import { apiClient, useAuth } from "@/lib/auth/authStore";
 import { PRIVACY_POLICY_URL } from "@/lib/legal/legalLinks";
 import { validateImageFile } from "@/lib/validation/validators";
+import type { VintageGenre } from "@/lib/vintage/types";
+import { fetchGenreList } from "@/lib/vintage/vintageService";
 import {
   createShopRegisterRequest,
   MAX_CONTACT_LENGTH,
   MAX_OWNER_NAME_LENGTH,
   MAX_SHOP_ADDRESS_LENGTH,
+  MAX_SHOP_GENRE_COUNT,
   MAX_SHOP_INSTAGRAM_LENGTH,
   MAX_SHOP_NAME_LENGTH,
   MAX_SHOP_REQUEST_IMAGE_COUNT,
@@ -42,12 +45,14 @@ interface ImagePreviewItem {
 
 interface ShopRegisterRequestModalProps {
   open: boolean;
+  genres?: VintageGenre[];
   onClose: () => void;
   onSuccess: (message: string) => void;
 }
 
 export function ShopRegisterRequestModal({
   open,
+  genres,
   onClose,
   onSuccess,
 }: ShopRegisterRequestModalProps) {
@@ -63,6 +68,10 @@ export function ShopRegisterRequestModal({
   const [instagram, setInstagram] = useState("");
   const [ownerName, setOwnerName] = useState("");
   const [contact, setContact] = useState("");
+  const [fetchedGenres, setFetchedGenres] = useState<VintageGenre[]>([]);
+  const [selectedGenreIds, setSelectedGenreIds] = useState<Set<number>>(
+    () => new Set(),
+  );
   const [shopImages, setShopImages] = useState<ImagePreviewItem[]>([]);
   const [proofImage, setProofImage] = useState<ImagePreviewItem | null>(null);
   const [privacyAgreed, setPrivacyAgreed] = useState(false);
@@ -71,6 +80,24 @@ export function ShopRegisterRequestModal({
   const [fieldErrors, setFieldErrors] = useState<ShopRegisterRequestErrors>({});
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+
+  const availableGenres =
+    genres && genres.length > 0 ? genres : fetchedGenres;
+
+  useEffect(() => {
+    if (!open || (genres && genres.length > 0) || fetchedGenres.length > 0) {
+      return;
+    }
+    let cancelled = false;
+    void fetchGenreList(apiClient).then((res) => {
+      if (!cancelled && res.ok) {
+        setFetchedGenres(res.data);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [fetchedGenres.length, genres, open]);
 
   useEffect(() => {
     const urls = previewUrlsRef.current;
@@ -107,11 +134,30 @@ export function ShopRegisterRequestModal({
     setInstagram("");
     setOwnerName("");
     setContact("");
+    setSelectedGenreIds(new Set());
     setShopImages([]);
     setProofImage(null);
     setPrivacyAgreed(false);
     setFieldErrors({});
     setSubmitError(null);
+  }
+
+  function toggleGenre(genreId: number) {
+    setSelectedGenreIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(genreId)) {
+        next.delete(genreId);
+      } else {
+        if (next.size >= MAX_SHOP_GENRE_COUNT) {
+          return prev;
+        }
+        next.add(genreId);
+      }
+      return next;
+    });
+    if (fieldErrors.genreIds) {
+      setFieldErrors((prev) => ({ ...prev, genreIds: undefined }));
+    }
   }
 
   function handleClose() {
@@ -221,6 +267,7 @@ export function ShopRegisterRequestModal({
       privacyAgreed,
       images: shopImages.map((item) => item.file),
       ownershipProofImage: proofImage?.file ?? null,
+      genreIds: Array.from(selectedGenreIds),
     };
 
     const errors = validateShopRegisterRequest(payload);
@@ -464,6 +511,67 @@ export function ShopRegisterRequestModal({
                 </p>
               )}
             </div>
+
+            {/* 매장 장르 (선택, 최대 3개) */}
+            {availableGenres.length > 0 ? (
+              <div>
+                <div className="mb-1.5 flex items-center justify-between">
+                  <span className="text-xs font-bold text-[var(--vintly-ink-secondary)]">
+                    매장 장르{" "}
+                    <span className="font-medium text-[var(--vintly-ink-muted)]">
+                      (선택 · 최대 {MAX_SHOP_GENRE_COUNT}개)
+                    </span>
+                  </span>
+                  <span
+                    className={`text-xs font-extrabold tabular-nums ${
+                      selectedGenreIds.size > 0
+                        ? "text-[var(--vintly-accent)]"
+                        : "text-[var(--vintly-ink-muted)]"
+                    }`}
+                  >
+                    {selectedGenreIds.size} / {MAX_SHOP_GENRE_COUNT}
+                  </span>
+                </div>
+                <div
+                  role="group"
+                  aria-label="매장 장르 선택"
+                  className="flex flex-wrap gap-1.5"
+                >
+                  {availableGenres.map((genre) => {
+                    const selected = selectedGenreIds.has(genre.genreId);
+                    const disabledByLimit =
+                      !selected &&
+                      selectedGenreIds.size >= MAX_SHOP_GENRE_COUNT;
+                    return (
+                      <button
+                        key={genre.genreId}
+                        type="button"
+                        onClick={() => toggleGenre(genre.genreId)}
+                        disabled={submitting || disabledByLimit}
+                        aria-pressed={selected}
+                        className={`cursor-pointer rounded-full border px-3 py-1.5 text-xs font-bold transition active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 ${
+                          selected
+                            ? "border-[var(--vintly-accent)] bg-[var(--vintly-accent)] text-white"
+                            : "border-[var(--vintly-border)] bg-[var(--vintly-surface)] text-[var(--vintly-ink-secondary)] hover:bg-[var(--vintly-surface-muted)]"
+                        }`}
+                      >
+                        {genre.name}
+                      </button>
+                    );
+                  })}
+                </div>
+                {fieldErrors.genreIds ? (
+                  <p className="mt-1 text-xs font-medium text-[var(--vintly-danger)]">
+                    {fieldErrors.genreIds}
+                  </p>
+                ) : selectedGenreIds.size >= MAX_SHOP_GENRE_COUNT ? (
+                  <p className="mt-1 text-[11px] text-[var(--vintly-ink-muted)]">
+                    최대 {MAX_SHOP_GENRE_COUNT}개까지 선택할 수 있습니다. 다른 장르를
+                    선택하려면 기존 선택을 해제해 주세요.
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
 
             {/* 대표님 이름 & 연락처 */}
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">

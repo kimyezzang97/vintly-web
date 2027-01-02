@@ -5,6 +5,7 @@ import {
 } from "@/lib/api/client";
 import type {
   CommentThreadGroup,
+  VintageGenre,
   VintageLikeStatus,
   VintageShopComment,
   VintageShopDetail,
@@ -29,6 +30,24 @@ function normalizeOptionalString(value: unknown): string | null {
   return trimmed ? trimmed : null;
 }
 
+function normalizeGenres(raw: unknown): VintageGenre[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .map((item) => {
+      if (!item || typeof item !== "object") return null;
+      const record = item as Partial<VintageGenre>;
+      const genreId = toNumber(record.genreId);
+      const name = typeof record.name === "string" ? record.name.trim() : "";
+      if (genreId <= 0 || !name) return null;
+      return {
+        genreId,
+        name,
+        sortOrder: toNumber(record.sortOrder),
+      };
+    })
+    .filter((item): item is VintageGenre => item !== null);
+}
+
 function normalizeShopSummary(raw: VintageShopSummary): VintageShopSummary {
   return {
     ...raw,
@@ -40,6 +59,7 @@ function normalizeShopSummary(raw: VintageShopSummary): VintageShopSummary {
     detailAddr: raw.detailAddr ?? "",
     thumbnailPath: raw.thumbnailPath ?? null,
     instagram: normalizeOptionalString(raw.instagram),
+    genres: normalizeGenres(raw.genres),
   };
 }
 
@@ -53,10 +73,16 @@ function normalizeShopDetail(raw: VintageShopDetail): VintageShopDetail {
     district: raw.district ?? "",
     detailAddr: raw.detailAddr ?? "",
     instagram: normalizeOptionalString(raw.instagram),
+    genres: normalizeGenres(raw.genres),
     imgList: Array.isArray(raw.imgList) ? raw.imgList : [],
     likeCount: toNumber(raw.likeCount),
     liked: Boolean(raw.liked),
-    comments: Array.isArray(raw.comments) ? raw.comments : [],
+    comments: Array.isArray(raw.comments)
+      ? raw.comments.map((comment) => ({
+          ...comment,
+          profileImgPath: normalizeOptionalString(comment.profileImgPath),
+        }))
+      : [],
   };
 }
 
@@ -277,6 +303,16 @@ export function filterShopsByLiked(
   return shops.filter((shop) => likedShopIds.has(shop.vintageId));
 }
 
+export function filterShopsByGenres(
+  shops: VintageShopSummary[],
+  selectedGenreIds: ReadonlySet<number>,
+): VintageShopSummary[] {
+  if (selectedGenreIds.size === 0) return shops;
+  return shops.filter((shop) =>
+    (shop.genres ?? []).some((genre) => selectedGenreIds.has(genre.genreId)),
+  );
+}
+
 /**
  * 평탄화된 댓글 목록을 최상위 댓글 + 대댓글 그룹으로 정리합니다.
  * 백엔드 규칙: parentCommentId가 0 또는 null이면 최상위 댓글.
@@ -311,6 +347,30 @@ export function groupComments(
   }
 
   return roots;
+}
+
+export async function fetchGenreList(
+  client: ApiClient,
+): Promise<ServiceResult<VintageGenre[]>> {
+  try {
+    const res = await client.get<VintageGenre[]>("/api/v1/genres");
+    if (res.ok && Array.isArray(res.envelope?.data)) {
+      return {
+        ok: true,
+        data: normalizeGenres(res.envelope.data),
+      };
+    }
+    return {
+      ok: false,
+      message: extractErrorMessage(res, "장르 목록을 불러오지 못했습니다."),
+      authExpired: isAuthExpired(res),
+    };
+  } catch {
+    return {
+      ok: false,
+      message: "네트워크 오류로 장르 목록을 불러오지 못했습니다.",
+    };
+  }
 }
 
 export async function fetchVintageList(

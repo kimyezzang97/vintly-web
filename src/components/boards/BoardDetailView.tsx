@@ -25,6 +25,7 @@ import {
 import { BlockConfirmModal } from "@/components/moderation/BlockConfirmModal";
 import { ReportModal } from "@/components/moderation/ReportModal";
 import { PhotoCarousel } from "@/components/ui/PhotoCarousel";
+import { UserAvatar } from "@/components/ui/UserAvatar";
 import {
   DashedDivider,
   HangerEmptyState,
@@ -279,7 +280,6 @@ export function BoardDetailView({ boardId }: BoardDetailViewProps) {
   function renderCommentItem(comment: BoardComment, isReply: boolean) {
     const isOwner = Boolean(user && user.memberId === comment.memberId);
     const isEditing = editingCommentId === comment.commentId;
-    const initial = (comment.authorNickname || "?").slice(0, 1).toUpperCase();
 
     return (
       <div
@@ -295,9 +295,12 @@ export function BoardDetailView({ boardId }: BoardDetailViewProps) {
             <CornerDownRight className="mt-1 h-4 w-4 shrink-0 text-[var(--vintly-ink-muted)]" />
           ) : null}
 
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--vintly-accent-tint)] text-xs font-extrabold text-[var(--vintly-accent)]">
-            {initial}
-          </div>
+          <UserAvatar
+            nickname={comment.authorNickname}
+            profileImgPath={comment.authorProfileImgPath}
+            sizeClass="h-8 w-8"
+            textClass="text-xs"
+          />
 
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
@@ -486,9 +489,12 @@ export function BoardDetailView({ boardId }: BoardDetailViewProps) {
 
           <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2.5">
-              <div className="flex h-9 w-9 items-center justify-center rounded-full bg-[var(--vintly-accent-tint)] text-xs font-extrabold text-[var(--vintly-accent)]">
-                {(detail.authorNickname || "?").slice(0, 1).toUpperCase()}
-              </div>
+              <UserAvatar
+                nickname={detail.authorNickname}
+                profileImgPath={detail.authorProfileImgPath}
+                sizeClass="h-9 w-9"
+                textClass="text-xs"
+              />
               <div>
                 <p className="text-sm font-extrabold text-[var(--vintly-ink)]">
                   {detail.authorNickname}

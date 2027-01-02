@@ -75,6 +75,28 @@ describe("validateShopRegisterRequest", () => {
       images: eleven,
     });
     expect(overLimit.images).toContain("최대 10장");
+
+    const overGenres = validateShopRegisterRequest({
+      shopName: "라이저버브",
+      address: "서울 마포구",
+      ownerName: "홍길동",
+      contact: "010-1234-5678",
+      privacyAgreed: true,
+      images: [makeFile("shop1.jpg")],
+      genreIds: [1, 2, 3, 4],
+    });
+    expect(overGenres.genreIds).toContain("최대 3개");
+
+    const validThreeGenres = validateShopRegisterRequest({
+      shopName: "라이저버브",
+      address: "서울 마포구",
+      ownerName: "홍길동",
+      contact: "010-1234-5678",
+      privacyAgreed: true,
+      images: [makeFile("shop1.jpg")],
+      genreIds: [1, 2, 3, 1],
+    });
+    expect(validThreeGenres).toEqual({});
   });
 });
 
@@ -113,6 +135,7 @@ describe("createShopRegisterRequest", () => {
       privacyAgreed: true,
       images: [shopImg1, shopImg2],
       ownershipProofImage: proofImg,
+      genreIds: [1, 5, 1, -3],
     });
 
     expect(result).toEqual({
@@ -130,6 +153,7 @@ describe("createShopRegisterRequest", () => {
     expect(capturedFormData!.get("privacyAgreed")).toBe("true");
     expect(capturedFormData!.getAll("images")).toHaveLength(2);
     expect(capturedFormData!.get("ownershipProofImage")).toBeInstanceOf(File);
+    expect(capturedFormData!.getAll("genreIds")).toEqual(["1", "5"]);
 
     const withoutProofFd = buildCreateShopRegisterRequestFormData({
       shopName: "라이저버브",

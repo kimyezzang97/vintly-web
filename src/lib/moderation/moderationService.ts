@@ -6,7 +6,12 @@ import {
 
 type ApiClient = ReturnType<typeof createApiClient>;
 
-export type ReportTargetType = "BOARD" | "BOARD_COMMENT" | "VINTAGE_COMMENT";
+export type ReportTargetType =
+  | "BOARD"
+  | "BOARD_COMMENT"
+  | "VINTAGE_COMMENT"
+  | "FEED"
+  | "FEED_COMMENT";
 
 export type ReportReason = "OBSCENE" | "ABUSE" | "SPAM" | "FLOOD" | "ETC";
 
@@ -51,6 +56,8 @@ export const REPORT_TARGET_LABELS: Record<ReportTargetType, string> = {
   BOARD: "게시글",
   BOARD_COMMENT: "게시판 댓글",
   VINTAGE_COMMENT: "매장 댓글",
+  FEED: "피드",
+  FEED_COMMENT: "피드 댓글",
 };
 
 export const REPORT_STATUS_LABELS: Record<ReportStatus, string> = {
